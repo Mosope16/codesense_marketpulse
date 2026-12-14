@@ -1,0 +1,21 @@
+# Core maintainers
+* @your-github-username
+
+# Infrastructure
+/docker-compose.yml @your-github-username
+/.github/ @your-github-username
+/observability/ @your-github-username
+
+# Shared packages
+/packages/config/ @your-github-username
+/packages/types/ @your-github-username
+/packages/ui/ @your-github-username
+/packages/python/shared/ @your-github-username
+
+# Shared applications
+/apps/api-gateway/ @your-github-username
+/apps/worker-base/ @your-github-username
+
+# Project-specific (to be filled when projects are created)
+# /apps/codesense-* @codesense-maintainer
+# /apps/marketpulse-* @marketpulse-maintainer
