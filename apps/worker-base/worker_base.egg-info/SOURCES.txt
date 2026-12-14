@@ -1,0 +1,9 @@
+pyproject.toml
+worker_base/__init__.py
+worker_base.egg-info/PKG-INFO
+worker_base.egg-info/SOURCES.txt
+worker_base.egg-info/dependency_links.txt
+worker_base.egg-info/requires.txt
+worker_base.egg-info/top_level.txt
+worker_base/tasks/__init__.py
+worker_base/tasks/example.py
