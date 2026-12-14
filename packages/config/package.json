@@ -1,0 +1,28 @@
+{
+  "name": "@portfolio-platform/config",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./eslint/base.js",
+  "exports": {
+    "./eslint/base.js": "./eslint/base.js",
+    "./eslint/react.js": "./eslint/react.js",
+    "./eslint/node.js": "./eslint/node.js",
+    "./prettier": "./prettier/index.js",
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/react.json": "./tsconfig/react.json",
+    "./tsconfig/node.json": "./tsconfig/node.json"
+  },
+  "scripts": {
+    "lint": "eslint . --ext .js,.json",
+    "typecheck": "echo 'no types to check'"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.0.0",
+    "@typescript-eslint/parser": "^8.0.0",
+    "eslint-plugin-react": "^7.35.0",
+    "eslint-plugin-react-hooks": "^5.0.0",
+    "prettier-plugin-tailwindcss": "^0.6.0"
+  }
+}

@@ -1,0 +1,32 @@
+# Copy this file to docker-compose.override.yml and customize for local development
+# This file is gitignored and will override base docker-compose.yml
+
+services:
+  # Example: Add debug ports for API Gateway
+  # api-gateway:
+  #   ports:
+  #     - "5678:5678"  # debugpy
+  #   environment:
+  #     PYTHONPATH: /app
+  #     DEBUGPY: "true"
+
+  # Example: Override postgres for local development
+  # postgres:
+  #   ports:
+  #     - "5432:5432"
+  #   environment:
+  #     POSTGRES_DB: portfolio_dev
+  #     POSTGRES_USER: dev
+  #     POSTGRES_PASSWORD: dev
+
+  # Example: Add additional services for local testing
+  # mailhog:
+  #   image: mailhog/mailhog
+  #   ports: ["1025:1025", "8025:8025"]
+
+  # Example: LocalStack for AWS services
+  # localstack:
+  #   image: localstack/localstack
+  #   ports: ["4566:4566"]
+  #   environment:
+  #     SERVICES: s3,sqs,lambda

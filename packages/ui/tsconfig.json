@@ -1,0 +1,10 @@
+{
+  "extends": "@portfolio-platform/config/tsconfig/react.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "composite": true
+  },
+  "include": ["src/**/*"],
+  "references": [{ "path": "../../packages/config" }]
+}
