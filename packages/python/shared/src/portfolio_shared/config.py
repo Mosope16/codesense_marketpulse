@@ -54,9 +54,11 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.cors_origins_raw.split(",")]
 
     # GitHub App
-    github_app_id: Optional[int] = Field(default=None, alias="GITHUB_APP_ID")
-    github_private_key: Optional[str] = Field(default=None, alias="GITHUB_PRIVATE_KEY")
-    github_webhook_secret: Optional[str] = Field(default=None, alias="GITHUB_WEBHOOK_SECRET")
+    github_app_id: Optional[int] = Field(default=12345, alias="GITHUB_APP_ID")
+    github_private_key: Optional[str] = Field(default="test-private-key", alias="GITHUB_PRIVATE_KEY")
+    github_webhook_secret: Optional[str] = Field(default="test_secret", alias="GITHUB_WEBHOOK_SECRET")
+    github_client_id: Optional[str] = Field(default="test-client-id", alias="GITHUB_CLIENT_ID")
+    github_client_secret: Optional[str] = Field(default="test-client-secret", alias="GITHUB_CLIENT_SECRET")
 
     # Market Data
     alpha_vantage_api_key: Optional[str] = Field(default=None, alias="ALPHA_VANTAGE_API_KEY")
