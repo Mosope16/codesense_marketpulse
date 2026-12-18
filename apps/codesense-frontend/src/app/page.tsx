@@ -11,6 +11,7 @@ export default function HomePage() {
           <nav className="flex items-center gap-4 text-sm text-muted-foreground">
             <a href="/install" className="hover:text-foreground transition-colors">Install</a>
             <a href="/settings/rules" className="hover:text-foreground transition-colors">Settings</a>
+            <a href="/analytics" className="hover:text-foreground transition-colors">Analytics</a>
           </nav>
         </div>
       </header>
