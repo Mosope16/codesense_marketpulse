@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --background: 220 20% 5%;
+    --foreground: 216 25% 94%;
+    --card: 218 22% 9%;
+    --card-foreground: 216 25% 94%;
+    --popover: 218 22% 9%;
+    --popover-foreground: 216 25% 94%;
+    --primary: 235 89% 75%;
+    --primary-foreground: 230 35% 12%;
+    --secondary: 217 18% 14%;
+    --secondary-foreground: 216 25% 94%;
+    --muted: 217 18% 14%;
+    --muted-foreground: 216 12% 61%;
+    --accent: 217 18% 15%;
+    --accent-foreground: 216 25% 94%;
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 216 16% 18%;
+    --input: 216 16% 18%;
+    --ring: 235 89% 75%;
+    --radius: 0.65rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    min-height: 100vh;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground)) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground));
+    border-radius: 4px;
+  }
+}

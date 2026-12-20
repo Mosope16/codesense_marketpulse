@@ -22,22 +22,22 @@ const mockAnalyticsData = {
 describe('AnalyticsDashboard', () => {
   it('renders without crashing', () => {
     render(<AnalyticsDashboard />);
-    expect(screen.getByText(/analytics dashboard/i)).toBeInTheDocument();
+    expect(screen.getByText(/review analytics/i)).toBeInTheDocument();
   });
 
   it('shows cycle time chart', () => {
     render(<AnalyticsDashboard data={mockAnalyticsData} />);
-    expect(screen.getByText('Cycle Time (hours)')).toBeInTheDocument();
+    expect(screen.getByText('Average review duration')).toBeInTheDocument();
   });
 
   it('shows defect detection chart', () => {
     render(<AnalyticsDashboard data={mockAnalyticsData} />);
-    expect(screen.getByText('Defect Detection')).toBeInTheDocument();
+    expect(screen.getByText('Issues detected by severity')).toBeInTheDocument();
   });
 
   it('shows AI accuracy chart', () => {
     render(<AnalyticsDashboard data={mockAnalyticsData} />);
-    expect(screen.getByText('AI Accuracy (%)')).toBeInTheDocument();
+    expect(screen.getByText('AI review accuracy')).toBeInTheDocument();
   });
 
   it('shows date range picker', () => {
