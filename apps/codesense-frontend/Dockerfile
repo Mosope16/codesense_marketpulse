@@ -19,6 +19,7 @@ RUN ln -s /app/apps/codesense-frontend/node_modules /app/node_modules
 
 # Copy frontend source code
 COPY apps/codesense-frontend/ ./
+RUN mkdir -p public
 
 # Build application
 ARG NEXT_PUBLIC_API_URL=http://localhost:8000
