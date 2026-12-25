@@ -6,6 +6,9 @@ node_modules/
 # Build outputs
 dist/
 build/
+.next/
+.next-dev/
+.swc/
 *.tsbuildinfo
 
 # Turbo
@@ -17,10 +20,11 @@ build/
 *.swp
 *.swo
 
-# Environment
+# Environment & local secrets
 .env
 .env.local
 .env.*.local
+mcp.json
 
 # Logs
 *.log
@@ -29,9 +33,11 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Testing
+# Testing & browser tools
 coverage/
 .nyc_output/
+.playwright-cli/
+.playwright-mcp/
 
 # OS
 .DS_Store
@@ -45,12 +51,17 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
 .coverage
 htmlcov/
 .venv/
 venv/
-.env
 pip-wheel-metadata/
+
+# Redis
+dump.rdb
 
 # Misc
 *.local

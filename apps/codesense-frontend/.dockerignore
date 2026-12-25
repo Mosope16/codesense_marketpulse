@@ -1,0 +1,10 @@
+node_modules
+.next
+.next-dev
+.swc
+.turbo
+.env.local
+.env.*.local
+tsconfig.tsbuildinfo
+coverage
+npm-debug.log*

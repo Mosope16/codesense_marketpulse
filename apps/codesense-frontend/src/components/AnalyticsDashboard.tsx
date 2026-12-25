@@ -14,9 +14,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowDownRight, ArrowUpRight, Clock3, Download, ShieldAlert, Sparkles } from 'lucide-react';
+import { Clock3, Download, ShieldAlert, Sparkles } from 'lucide-react';
 import type { AnalyticsData } from '@/types/analytics';
-import { mockAnalytics } from '@/lib/mockAnalytics';
+
+const emptyAnalytics: AnalyticsData = {
+  cycleTime: [],
+  defectDetection: [],
+  aiAccuracy: [],
+  reviewVolume: [],
+  severityBreakdown: [],
+};
 
 function percentage(value: number) {
   return value <= 1 ? value * 100 : value;
@@ -42,27 +49,48 @@ const tooltipStyle = {
   fontSize: 10,
 };
 
-export default function AnalyticsDashboard({ data = mockAnalytics }: { data?: AnalyticsData } = {}) {
+export default function AnalyticsDashboard({ data }: { data?: AnalyticsData } = {}) {
+  const analytics = data ?? emptyAnalytics;
   const [range, setRange] = useState('30');
   const rangeLength = Number(range);
-  const cycleTime = useMemo(() => data.cycleTime.slice(-rangeLength), [data.cycleTime, rangeLength]);
-  const defectDetection = useMemo(() => data.defectDetection.slice(-rangeLength), [data.defectDetection, rangeLength]);
+  const cycleTime = useMemo(() => analytics.cycleTime.slice(-rangeLength), [analytics.cycleTime, rangeLength]);
+  const defectDetection = useMemo(() => analytics.defectDetection.slice(-rangeLength), [analytics.defectDetection, rangeLength]);
   const aiAccuracy = useMemo(
-    () => data.aiAccuracy.slice(-rangeLength).map((item) => ({ ...item, accuracy: percentage(item.accuracy) })),
-    [data.aiAccuracy, rangeLength],
+    () => analytics.aiAccuracy.slice(-rangeLength).map((item) => ({ ...item, accuracy: percentage(item.accuracy) })),
+    [analytics.aiAccuracy, rangeLength],
   );
   const reviewVolume = useMemo(
-    () => (data.reviewVolume ?? data.cycleTime.map((item, index) => ({
+    () => (analytics.reviewVolume ?? analytics.cycleTime.map((item, index) => ({
       date: item.date,
-      reviews: data.defectDetection[index]?.total ?? 0,
+      reviews: analytics.defectDetection[index]?.total ?? 0,
     }))).slice(-rangeLength),
-    [data.cycleTime, data.defectDetection, data.reviewVolume, rangeLength],
+    [analytics.cycleTime, analytics.defectDetection, analytics.reviewVolume, rangeLength],
   );
-  const severityBreakdown = data.severityBreakdown ?? [];
+  const severityBreakdown = analytics.severityBreakdown ?? [];
   const totalReviews = reviewVolume.reduce((sum, item) => sum + item.reviews, 0);
   const totalFindings = defectDetection.reduce((sum, item) => sum + item.detected, 0);
   const averageHours = cycleTime.reduce((sum, item) => sum + item.hours, 0) / Math.max(cycleTime.length, 1);
   const averageAccuracy = aiAccuracy.reduce((sum, item) => sum + item.accuracy, 0) / Math.max(aiAccuracy.length, 1);
+
+  if (!data) {
+    return (
+      <div className="min-h-full bg-[#0b0d10] px-5 pb-10 pt-7 text-[#e9edf3] md:px-8">
+        <div className="mx-auto max-w-[1500px]">
+          <header className="mb-7">
+            <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-indigo-200">Engineering intelligence / Trends</p>
+            <h1 className="text-3xl font-semibold tracking-[-0.045em]">Review analytics</h1>
+            <p className="mt-2 text-[12px] text-[#8692a1]">Metrics are shown only when the review analytics API supplies real data.</p>
+          </header>
+          <section className="rounded-xl border border-[#252d38] bg-[#10141a] p-6 md:p-8">
+            <h2 className="text-sm font-semibold text-[#e1e6ed]">Analytics are not available yet</h2>
+            <p className="mt-2 max-w-2xl text-[11px] leading-5 text-[#8793a1]">
+              The current gateway does not expose review history, finding accuracy, or duration aggregates. No sample charts or summary values are displayed.
+            </p>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   const exportCsv = () => {
     const escapeCell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
@@ -118,7 +146,7 @@ export default function AnalyticsDashboard({ data = mockAnalytics }: { data?: An
           <div className="rounded-xl border border-[#252d38] bg-[#11161d] p-4">
             <div className="flex items-center justify-between text-[10px] text-[#8390a0]"><span>Total reviews</span><Sparkles className="h-3.5 w-3.5 text-indigo-200" aria-hidden="true" /></div>
             <p className="mt-4 font-mono text-2xl text-[#eef1f6]">{totalReviews}</p>
-            <p className="mt-1 inline-flex items-center gap-1 text-[9px] text-emerald-200"><ArrowUpRight className="h-3 w-3" aria-hidden="true" />12% vs previous period</p>
+            <p className="mt-1 text-[9px] text-[#8390a0]">Selected date range</p>
           </div>
           <div className="rounded-xl border border-[#252d38] bg-[#11161d] p-4">
             <div className="flex items-center justify-between text-[10px] text-[#8390a0]"><span>Findings detected</span><ShieldAlert className="h-3.5 w-3.5 text-amber-200" aria-hidden="true" /></div>
@@ -128,12 +156,12 @@ export default function AnalyticsDashboard({ data = mockAnalytics }: { data?: An
           <div className="rounded-xl border border-[#252d38] bg-[#11161d] p-4">
             <div className="flex items-center justify-between text-[10px] text-[#8390a0]"><span>AI accuracy</span><Sparkles className="h-3.5 w-3.5 text-indigo-200" aria-hidden="true" /></div>
             <p className="mt-4 font-mono text-2xl text-[#eef1f6]">{Math.round(averageAccuracy)}%</p>
-            <p className="mt-1 inline-flex items-center gap-1 text-[9px] text-emerald-200"><ArrowUpRight className="h-3 w-3" aria-hidden="true" />Based on accepted findings</p>
+            <p className="mt-1 text-[9px] text-[#8390a0]">Selected date range</p>
           </div>
           <div className="rounded-xl border border-[#252d38] bg-[#11161d] p-4">
             <div className="flex items-center justify-between text-[10px] text-[#8390a0]"><span>Avg. review duration</span><Clock3 className="h-3.5 w-3.5 text-sky-200" aria-hidden="true" /></div>
             <p className="mt-4 font-mono text-2xl text-[#eef1f6]">{averageHours.toFixed(0)}h</p>
-            <p className="mt-1 inline-flex items-center gap-1 text-[9px] text-emerald-200"><ArrowDownRight className="h-3 w-3" aria-hidden="true" />18% faster this month</p>
+            <p className="mt-1 text-[9px] text-[#8390a0]">Mean of returned data points</p>
           </div>
         </section>
 

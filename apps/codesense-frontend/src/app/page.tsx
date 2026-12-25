@@ -1,5 +1,5 @@
-import OverviewDashboard from '@/components/OverviewDashboard';
+import LandingPage from '@/components/LandingPage';
 
 export default function HomePage() {
-  return <OverviewDashboard />;
+  return <LandingPage />;
 }

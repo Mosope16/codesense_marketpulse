@@ -1,23 +1,30 @@
 # Dockerfile
-# Multi-stage build for Next.js Frontend
+# Multi-stage build for Next.js Frontend (run with monorepo root build context)
 
 # Builder stage
 FROM node:20-slim AS builder
 
-WORKDIR /app
+WORKDIR /app/apps/codesense-frontend
 
 # Copy package files
-COPY package.json package-lock.json ./
+COPY apps/codesense-frontend/package.json apps/codesense-frontend/package-lock.json ./
 
 # Install dependencies
 RUN npm install
 
-# Copy source code
-COPY . .
+# Copy shared workspace packages referenced by tsconfig paths
+COPY packages/ui/src /app/packages/ui/src
+COPY packages/types/src /app/packages/types/src
+RUN ln -s /app/apps/codesense-frontend/node_modules /app/node_modules
+
+# Copy frontend source code
+COPY apps/codesense-frontend/ ./
 
 # Build application
 ARG NEXT_PUBLIC_API_URL=http://localhost:8000
+ARG API_PROXY_TARGET=http://codesense-api-gateway:8000
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+ENV API_PROXY_TARGET=${API_PROXY_TARGET}
 RUN npm run build
 
 # Runner stage
@@ -32,9 +39,9 @@ RUN apk add --no-cache curl
 RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
 
 # Copy built application
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
-COPY --from=builder /app/public ./public/
+COPY --from=builder /app/apps/codesense-frontend/.next/standalone ./
+COPY --from=builder /app/apps/codesense-frontend/.next/static ./.next/static
+COPY --from=builder /app/apps/codesense-frontend/public ./public/
 
 # Change ownership
 RUN chown -R nextjs:nodejs /app

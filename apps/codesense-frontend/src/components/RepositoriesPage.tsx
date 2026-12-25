@@ -24,7 +24,7 @@ export default function RepositoriesPage() {
       .then((result) => {
         if (!active) return;
         setRepositories(result.repositories);
-        setIsConnected(true);
+        setIsConnected(result.installation_id !== null);
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load repositories from GitHub.');

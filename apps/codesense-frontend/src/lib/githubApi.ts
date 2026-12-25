@@ -1,12 +1,33 @@
 import type { Repository } from '@/types/repository';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '');
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
 const GITHUB_API_PATH = '/api/v1/github';
 
 type GitHubRepositoriesResponse = {
-  installation_id: number;
+  installation_id: number | null;
   repositories: Repository[];
 };
+
+export type GitHubAccount = {
+  id: number;
+  login: string;
+  name: string | null;
+  avatar_url: string | null;
+  html_url: string;
+};
+
+export type CodeSenseAccount = {
+  user: GitHubAccount;
+  workspace: { id: string; name: string };
+  github_app_installed: boolean;
+};
+
+export class GitHubApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = 'GitHubApiError';
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -25,14 +46,10 @@ function isRepository(value: unknown): value is Repository {
       || value.reviewConfigStatus === 'not-configured'
       || value.reviewConfigStatus === 'error')
     && typeof value.url === 'string'
-    && (value.description === undefined || typeof value.description === 'string');
+    && (value.description === undefined || value.description === null || typeof value.description === 'string');
 }
 
 async function githubRequest(path: string, init?: RequestInit): Promise<unknown> {
-  if (!API_BASE_URL) {
-    throw new Error('NEXT_PUBLIC_API_URL is not configured.');
-  }
-
   const response = await fetch(`${API_BASE_URL}${GITHUB_API_PATH}${path}`, {
     ...init,
     credentials: 'include',
@@ -50,10 +67,57 @@ async function githubRequest(path: string, init?: RequestInit): Promise<unknown>
     } catch {
       detail = `GitHub request failed (${response.status}).`;
     }
-    throw new Error(detail);
+    throw new GitHubApiError(detail, response.status);
   }
 
   return response.json();
+}
+
+export async function beginGitHubSignIn(intent: 'signin' | 'signup'): Promise<string> {
+  const result = await githubRequest('/auth/start', {
+    method: 'POST',
+    body: JSON.stringify({ intent }),
+  });
+  if (!isRecord(result) || typeof result.url !== 'string') {
+    throw new Error('GitHub API returned an invalid sign-in URL.');
+  }
+  return result.url;
+}
+
+export async function getCodeSenseAccount(): Promise<CodeSenseAccount> {
+  const result = await githubRequest('/auth/me');
+  if (!isRecord(result) || !isRecord(result.user) || !isRecord(result.workspace)) {
+    throw new Error('GitHub API returned an invalid account response.');
+  }
+  const user = result.user;
+  const workspace = result.workspace;
+  if (
+    typeof user.id !== 'number'
+    || typeof user.login !== 'string'
+    || (user.name !== null && typeof user.name !== 'string')
+    || (user.avatar_url !== null && typeof user.avatar_url !== 'string')
+    || typeof user.html_url !== 'string'
+    || typeof workspace.id !== 'string'
+    || typeof workspace.name !== 'string'
+    || typeof result.github_app_installed !== 'boolean'
+  ) {
+    throw new Error('GitHub API returned an invalid account response.');
+  }
+  return {
+    user: {
+      id: user.id,
+      login: user.login,
+      name: user.name,
+      avatar_url: user.avatar_url,
+      html_url: user.html_url,
+    },
+    workspace: { id: workspace.id, name: workspace.name },
+    github_app_installed: result.github_app_installed,
+  };
+}
+
+export async function signOutFromCodeSense(): Promise<void> {
+  await githubRequest('/auth/logout', { method: 'POST' });
 }
 
 export async function beginGitHubInstallation(): Promise<string> {
@@ -79,7 +143,7 @@ export async function getGitHubRepositories(): Promise<GitHubRepositoriesRespons
   const result = await githubRequest('/repositories');
   if (
     !isRecord(result)
-    || typeof result.installation_id !== 'number'
+    || (result.installation_id !== null && typeof result.installation_id !== 'number')
     || !Array.isArray(result.repositories)
     || !result.repositories.every(isRepository)
   ) {

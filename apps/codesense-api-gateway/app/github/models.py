@@ -1,26 +1,33 @@
 # apps/codesense-api-gateway/app/github/models.py
-from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, Field
 
 
-class ActionType(str, Enum):
+class ActionType(StrEnum):
     OPENED = "opened"
     CLOSED = "closed"
     SYNCHRONIZE = "synchronize"
     REOPENED = "reopened"
     EDITED = "edited"
+    CREATED = "created"
+    DELETED = "deleted"
+    ADDED = "added"
+    REMOVED = "removed"
+    SUSPENDED = "suspended"
+    UNSUSPENDED = "unsuspended"
 
 
 class Installation(BaseModel):
     id: int
-    account: Dict[str, Any]
-    repository_selection: str
-    permissions: Dict[str, str]
-    events: List[str]
-    created_at: datetime
-    updated_at: datetime
+    account: dict[str, Any] | None = None
+    repository_selection: str | None = None
+    permissions: dict[str, str] = Field(default_factory=dict)
+    events: list[str] = Field(default_factory=list)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class PullRequest(BaseModel):
@@ -28,13 +35,13 @@ class PullRequest(BaseModel):
     number: int
     title: str
     state: str
-    user: Dict[str, Any]
-    head: Dict[str, Any]
-    base: Dict[str, Any]
+    user: dict[str, Any]
+    head: dict[str, Any]
+    base: dict[str, Any]
     draft: bool = False
     created_at: datetime
     updated_at: datetime
-    merged_at: Optional[datetime] = None
+    merged_at: datetime | None = None
     html_url: str
     diff_url: str
     patch_url: str
@@ -44,33 +51,37 @@ class Repository(BaseModel):
     id: int
     name: str
     full_name: str
-    owner: Dict[str, Any]
+    owner: dict[str, Any]
     private: bool
     html_url: str
     default_branch: str
+    description: str | None = None
+    updated_at: datetime | None = None
 
 
 class WebhookPayload(BaseModel):
-    action: ActionType
-    number: int
-    pull_request: PullRequest
-    repository: Repository
-    installation: Optional[Installation] = None
-    sender: Dict[str, Any]
+    action: str
+    number: int | None = None
+    pull_request: PullRequest | None = None
+    repository: Repository | None = None
+    installation: Installation | None = None
+    sender: dict[str, Any] = Field(default_factory=dict)
+    repositories_added: list[Repository] = Field(default_factory=list)
+    repositories_removed: list[Repository] = Field(default_factory=list)
 
 
 class CheckRunOutput(BaseModel):
     title: str
     summary: str
-    text: Optional[str] = None
-    annotations: List[Dict[str, Any]] = []
+    text: str | None = None
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class CheckRun(BaseModel):
     name: str
     head_sha: str
     status: str  # queued, in_progress, completed
-    conclusion: Optional[str] = None  # success, failure, neutral, cancelled, timed_out, action_required
-    output: Optional[CheckRunOutput] = None
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    conclusion: str | None = None  # success, failure, neutral, cancelled, timed_out, action_required
+    output: CheckRunOutput | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None

@@ -11,11 +11,13 @@ import {
   MessageSquare,
   Settings,
   SlidersHorizontal,
+  UserRound,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { CodeSenseAccount } from '@/lib/githubApi';
 
 const navigation = [
-  { label: 'Overview', href: '/', icon: LayoutDashboard },
+  { label: 'Overview', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Repositories', href: '/repositories', icon: Folder },
   { label: 'Pull requests', href: '/pull-requests', icon: GitPullRequest },
   { label: 'Reviews', href: '/reviews', icon: MessageSquare },
@@ -24,7 +26,7 @@ const navigation = [
   { label: 'Settings', href: '/settings', icon: Settings },
 ];
 
-export default function AppSidebar() {
+export default function AppSidebar({ account }: { account: CodeSenseAccount | null }) {
   const pathname = usePathname();
 
   return (
@@ -41,19 +43,19 @@ export default function AppSidebar() {
 
       <div className="border-b border-[#202731] p-2.5 md:p-3">
         <div className="flex items-center gap-2 rounded-lg border border-[#272f3a] bg-[#141920] px-2 py-2">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#293143] font-mono text-[9px] font-semibold text-[#cbd3ff]">AE</div>
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#293143] text-[#cbd3ff]">
+            <Folder className="h-3.5 w-3.5" aria-hidden="true" />
+          </div>
           <div className="hidden min-w-0 flex-1 md:block">
-            <p className="truncate text-[10px] font-medium text-[#d9dfe8]">Acme Engineering</p>
-            <p className="mt-0.5 text-[9px] text-[#778493]">Workspace</p>
+            <p className="truncate text-[10px] font-medium text-[#d9dfe8]">{account?.workspace.name ?? 'Workspace'}</p>
+            <p className="mt-0.5 text-[9px] text-[#778493]">CodeSense</p>
           </div>
         </div>
       </div>
 
       <nav aria-label="Main navigation" className="flex-1 space-y-1 px-2 py-4">
         {navigation.map(({ label, href, icon: Icon }) => {
-          const active = href === '/'
-            ? pathname === href
-            : pathname === href || pathname.startsWith(`${href}/`);
+          const active = pathname === href || pathname.startsWith(`${href}/`);
 
           return (
             <Link
@@ -77,22 +79,17 @@ export default function AppSidebar() {
       </nav>
 
       <div className="border-t border-[#202731] p-2 md:p-3">
-        <div className="mb-2 hidden items-center gap-2 rounded-md px-2 py-1.5 md:flex">
-          <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-30" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300" />
-          </span>
-          <span className="text-[9px] text-[#8592a0]">All systems operational</span>
-        </div>
         <Link
           href="/settings"
           title="Account settings"
           className="flex items-center gap-2.5 rounded-lg px-1.5 py-2 text-left transition-colors hover:bg-[#171c23] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#343e4a] bg-[#202731] text-[10px] font-semibold text-[#cbd4df]">JD</div>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#343e4a] bg-[#202731] text-[#cbd4df]">
+            <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
+          </div>
           <div className="hidden min-w-0 flex-1 md:block">
-            <p className="truncate text-[10px] font-medium text-[#d6dde6]">Jordan Davis</p>
-            <p className="truncate text-[9px] text-[#738090]">Engineering lead</p>
+            <p className="truncate text-[10px] font-medium text-[#d6dde6]">{account?.user.name || account?.user.login || 'Account'}</p>
+            <p className="truncate text-[9px] text-[#738090]">@{account?.user.login ?? 'Settings'}</p>
           </div>
         </Link>
       </div>

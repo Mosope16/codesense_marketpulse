@@ -21,6 +21,8 @@ dependencies = [
     "opentelemetry-instrumentation-sqlalchemy>=0.44",
     "opentelemetry-instrumentation-redis>=0.44",
     "opentelemetry-instrumentation-celery>=0.44",
+    "opentelemetry-instrumentation-httpx>=0.44",
+    "opentelemetry-instrumentation-logging>=0.44",
     "opentelemetry-exporter-otlp>=1.24",
     "prometheus-client>=0.19",
     "structlog>=24.1",
@@ -28,6 +30,7 @@ dependencies = [
     "python-jose[cryptography]>=3.3",
     "passlib[bcrypt]>=1.7",
     "email-validator>=2.1",
+    "greenlet>=3.0",
 ]
 
 [tool.uv]

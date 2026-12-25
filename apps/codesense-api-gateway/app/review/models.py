@@ -1,0 +1,216 @@
+# apps/codesense-api-gateway/app/review/models.py
+"""Review models - SQLAlchemy models and Pydantic schemas."""
+from datetime import datetime
+from enum import StrEnum
+from typing import Optional
+from uuid import uuid4
+
+from portfolio_shared.database import Base
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+
+class ReviewStatus(StrEnum):
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class CommentType(StrEnum):
+    AI_SUGGESTION = "ai_suggestion"
+    HUMAN_COMMENT = "human_comment"
+    INLINE = "inline"
+
+
+class Review(Base):
+    """SQLAlchemy model for a code review."""
+    __tablename__ = "reviews"
+
+    id: Mapped[str] = mapped_column(
+        PG_UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4())
+    )
+    repo_owner: Mapped[str] = mapped_column(String(255), nullable=False)
+    repo_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    pr_number: Mapped[int] = mapped_column(nullable=False)
+    commit_sha: Mapped[str] = mapped_column(String(64), nullable=False)
+    installation_id: Mapped[int] = mapped_column(nullable=False)
+    status: Mapped[ReviewStatus] = mapped_column(
+        Enum(ReviewStatus), default=ReviewStatus.PENDING, nullable=False
+    )
+    ruleset_id: Mapped[str | None] = mapped_column(
+        PG_UUID(as_uuid=False), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Relationships
+    comments: Mapped[list["ReviewComment"]] = relationship(
+        back_populates="review", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        Index("ix_reviews_repo_pr", "repo_owner", "repo_name", "pr_number"),
+        Index("ix_reviews_status", "status"),
+    )
+
+
+class ReviewComment(Base):
+    """SQLAlchemy model for a review comment."""
+    __tablename__ = "review_comments"
+
+    id: Mapped[str] = mapped_column(
+        PG_UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4())
+    )
+    review_id: Mapped[str] = mapped_column(
+        PG_UUID(as_uuid=False), ForeignKey("reviews.id", ondelete="CASCADE"), nullable=False
+    )
+    file_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    line_number: Mapped[int] = mapped_column(nullable=False)
+    side: Mapped[str] = mapped_column(String(10), default="RIGHT", nullable=False)  # LEFT or RIGHT
+    comment_type: Mapped[CommentType] = mapped_column(
+        Enum(CommentType), default=CommentType.INLINE, nullable=False
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    author: Mapped[str] = mapped_column(String(255), default="codesense", nullable=False)
+    parent_id: Mapped[str | None] = mapped_column(
+        PG_UUID(as_uuid=False), ForeignKey("review_comments.id", ondelete="CASCADE"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+    github_comment_id: Mapped[int | None] = mapped_column(nullable=True)
+
+    # Relationships
+    review: Mapped["Review"] = relationship(back_populates="comments")
+    replies: Mapped[list["ReviewComment"]] = relationship(
+        back_populates="parent", cascade="all, delete-orphan"
+    )
+    parent: Mapped[Optional["ReviewComment"]] = relationship(
+        back_populates="replies", remote_side=[id]
+    )
+
+    __table_args__ = (
+        Index("ix_review_comments_review", "review_id"),
+        Index("ix_review_comments_file_line", "file_path", "line_number"),
+    )
+
+
+class RuleSet(Base):
+    """SQLAlchemy model for a review rule set."""
+    __tablename__ = "rulesets"
+
+    id: Mapped[str] = mapped_column(
+        PG_UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4())
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rules: Mapped[dict] = mapped_column(Text, nullable=False)  # JSON stored as text
+    is_default: Mapped[bool] = mapped_column(default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_ruleset_name"),
+    )
+
+
+# Pydantic schemas for API
+
+class ReviewCreate(BaseModel):
+    """Schema for creating a review."""
+    repo_owner: str = Field(..., description="Repository owner")
+    repo_name: str = Field(..., description="Repository name")
+    pr_number: int = Field(..., description="Pull request number")
+    commit_sha: str = Field(..., description="Commit SHA to review")
+    installation_id: int = Field(..., description="GitHub App installation ID")
+    ruleset_id: str | None = Field(None, description="Optional ruleset ID")
+
+
+class ReviewResponse(BaseModel):
+    """Schema for review response."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    repo_owner: str
+    repo_name: str
+    pr_number: int
+    commit_sha: str
+    installation_id: int
+    status: ReviewStatus
+    ruleset_id: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None = None
+
+
+class CommentCreate(BaseModel):
+    """Schema for creating a comment."""
+    file_path: str = Field(..., description="File path")
+    line_number: int = Field(..., description="Line number")
+    side: str = Field(default="RIGHT", description="Side of diff (LEFT/RIGHT)")
+    body: str = Field(..., description="Comment body")
+    comment_type: CommentType = Field(default=CommentType.INLINE, description="Comment type")
+    parent_id: str | None = Field(None, description="Parent comment ID for threading")
+
+
+class CommentResponse(BaseModel):
+    """Schema for comment response."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    review_id: str
+    file_path: str
+    line_number: int
+    side: str
+    comment_type: CommentType
+    body: str
+    author: str
+    parent_id: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    github_comment_id: int | None = None
+    replies: list["CommentResponse"] = []
+
+
+class CommentUpdate(BaseModel):
+    """Schema for updating a comment."""
+    body: str | None = Field(None, description="Updated comment body")
+
+
+class RuleSetCreate(BaseModel):
+    """Schema for creating a ruleset."""
+    name: str = Field(..., description="Ruleset name")
+    description: str | None = Field(None, description="Ruleset description")
+    rules: dict = Field(..., description="Rules configuration")
+
+
+class RuleSetResponse(BaseModel):
+    """Schema for ruleset response."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    description: str | None = None
+    rules: dict
+    is_default: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+# Update forward references
+CommentResponse.model_rebuild()

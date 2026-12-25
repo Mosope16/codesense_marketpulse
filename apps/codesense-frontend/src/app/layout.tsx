@@ -1,13 +1,29 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Instrument_Serif, Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
-import AppSidebar from '@/components/AppSidebar';
-import AppHeader from '@/components/AppHeader';
+import AppShell from '@/components/AppShell';
 
-const inter = Inter({ subsets: ['latin'] });
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-inter',
+});
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ['latin'],
+  weight: ['400'],
+  style: ['italic'],
+  variable: '--font-instrument-serif',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-jetbrains-mono',
+});
 
 export const metadata: Metadata = {
-  title: 'CodeSense - AI Code Review Platform',
+  title: 'CodeSense — AI Code Review for GitHub Pull Requests',
   description: 'Real-time AI-powered code reviews for GitHub pull requests',
 };
 
@@ -17,13 +33,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>
-        <AppSidebar />
-        <div className="min-w-0 flex-1 pl-16 md:pl-60">
-          <AppHeader />
-          <main>{children}</main>
-        </div>
+    <html
+      lang="en"
+      className={`${inter.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="bg-black font-sans text-white antialiased">
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

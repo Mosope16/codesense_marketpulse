@@ -33,8 +33,12 @@ class Settings(BaseSettings):
     redis_max_connections: int = Field(default=50, alias="REDIS_MAX_CONNECTIONS")
 
     # Celery
-    celery_broker_url: Optional[RedisDsn] = Field(default="redis://localhost:6379/1", alias="CELERY_BROKER_URL")
-    celery_result_backend: Optional[RedisDsn] = Field(default="redis://localhost:6379/2", alias="CELERY_RESULT_BACKEND")
+    celery_broker_url: Optional[RedisDsn] = Field(
+        default="redis://localhost:6379/1", alias="CELERY_BROKER_URL"
+    )
+    celery_result_backend: Optional[RedisDsn] = Field(
+        default="redis://localhost:6379/2", alias="CELERY_RESULT_BACKEND"
+    )
     celery_task_track_started: bool = Field(default=True, alias="CELERY_TASK_TRACK_STARTED")
     celery_task_time_limit: int = Field(default=300, alias="CELERY_TASK_TIME_LIMIT")
 
@@ -55,26 +59,55 @@ class Settings(BaseSettings):
 
     # GitHub App
     github_app_id: Optional[int] = Field(default=12345, alias="GITHUB_APP_ID")
-    github_private_key: Optional[str] = Field(default="test-private-key", alias="GITHUB_PRIVATE_KEY")
-    github_webhook_secret: Optional[str] = Field(default="test_secret", alias="GITHUB_WEBHOOK_SECRET")
+    github_private_key: Optional[str] = Field(
+        default="test-private-key", alias="GITHUB_PRIVATE_KEY"
+    )
+    github_webhook_secret: Optional[str] = Field(
+        default="test_secret", alias="GITHUB_WEBHOOK_SECRET"
+    )
     github_client_id: Optional[str] = Field(default="test-client-id", alias="GITHUB_CLIENT_ID")
-    github_client_secret: Optional[str] = Field(default="test-client-secret", alias="GITHUB_CLIENT_SECRET")
+    github_client_secret: Optional[str] = Field(
+        default="test-client-secret", alias="GITHUB_CLIENT_SECRET"
+    )
+    github_app_slug: Optional[str] = Field(default=None, alias="GITHUB_APP_SLUG")
+    github_oauth_redirect_url: str = Field(
+        default="http://localhost:8000/api/v1/github/oauth/callback",
+        alias="GITHUB_OAUTH_REDIRECT_URL",
+    )
+    codesense_frontend_url: str = Field(
+        default="http://localhost:3000", alias="CODESENSE_FRONTEND_URL"
+    )
 
     # Market Data
+    twelve_data_api_key: Optional[str] = Field(default=None, alias="TWELVE_DATA_API_KEY")
     alpha_vantage_api_key: Optional[str] = Field(default=None, alias="ALPHA_VANTAGE_API_KEY")
     polygon_api_key: Optional[str] = Field(default=None, alias="POLYGON_API_KEY")
     finnhub_api_key: Optional[str] = Field(default=None, alias="FINNHUB_API_KEY")
+    news_api_key: Optional[str] = Field(default=None, alias="NEWS_API_KEY")
+    yahoo_finance_enabled: bool = Field(default=True, alias="YAHOO_FINANCE_ENABLED")
+    market_data_symbols: list[str] = Field(
+        default=["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA"],
+        alias="MARKET_DATA_SYMBOLS",
+    )
+    ingestion_interval_seconds: int = Field(
+        default=60, ge=1, alias="INGESTION_INTERVAL_SECONDS"
+    )
 
     # LLM
+    llm_api_key: Optional[str] = Field(default=None, alias="LLM_API_KEY")
     openai_api_key: Optional[str] = Field(default=None, alias="OPENAI_API_KEY")
     anthropic_api_key: Optional[str] = Field(default=None, alias="ANTHROPIC_API_KEY")
     default_llm_provider: str = Field(default="anthropic", alias="DEFAULT_LLM_PROVIDER")
-    default_llm_model: str = Field(default="claude-3-5-sonnet", alias="DEFAULT_LLM_MODEL")
+    default_llm_model: str = Field(default="claude-sonnet-5-5", alias="DEFAULT_LLM_MODEL")
+    llm_max_tokens: int = Field(default=4096, gt=0, alias="LLM_MAX_TOKENS")
+    llm_temperature: float = Field(default=0.1, ge=0, le=2, alias="LLM_TEMPERATURE")
 
     # Observability
     otel_enabled: bool = Field(default=False, alias="OTEL_ENABLED")
     otel_service_name: str = Field(default="portfolio-platform", alias="OTEL_SERVICE_NAME")
-    otel_exporter_otlp_endpoint: str = Field(default="http://localhost:4317", alias="OTEL_EXPORTER_OTLP_ENDPOINT")
+    otel_exporter_otlp_endpoint: str = Field(
+        default="http://localhost:4317", alias="OTEL_EXPORTER_OTLP_ENDPOINT"
+    )
 
     @field_validator("environment", mode="before")
     @classmethod

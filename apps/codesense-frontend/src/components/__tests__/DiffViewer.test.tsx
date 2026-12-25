@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { DiffViewer } from '../DiffViewer';
-import { mockReview } from '@/lib/mockReview';
+import { mockReview } from './fixtures/reviewFixture';
 
 describe('DiffViewer', () => {
   const file = mockReview.files[0];

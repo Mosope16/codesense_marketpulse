@@ -1,5 +1,6 @@
 # tests/test_config.py
 """Tests for portfolio_shared.config module."""
+
 import os
 from unittest.mock import patch
 
@@ -20,7 +21,10 @@ class TestSettings:
             assert settings.environment == "development"
             assert settings.debug is True
             assert settings.log_level == "INFO"
-            assert str(settings.database_url) == "postgresql+asyncpg://postgres:postgres@localhost:5432/portfolio"
+            assert (
+                str(settings.database_url)
+                == "postgresql+asyncpg://postgres:postgres@localhost:5432/portfolio"
+            )
             assert str(settings.redis_url) == "redis://localhost:6379/0"
             assert str(settings.celery_broker_url) == "redis://localhost:6379/1"
             assert str(settings.celery_result_backend) == "redis://localhost:6379/2"
@@ -28,6 +32,11 @@ class TestSettings:
             assert settings.jwt_algorithm == "HS256"
             assert settings.access_token_expire_minutes == 30
             assert settings.refresh_token_expire_days == 7
+
+    def test_default_llm_model(self):
+        with patch.dict(os.environ, {}, clear=True):
+            settings = Settings(_env_file=None)
+        assert settings.default_llm_model == "claude-sonnet-5-5"
 
     def test_environment_override(self):
         """Test environment variable overrides."""
@@ -83,7 +92,9 @@ class TestSettings:
 
     def test_cors_origins_parsing(self):
         """Test CORS origins parsing from comma-separated string."""
-        with patch.dict(os.environ, {"CORS_ORIGINS": "http://localhost:3000,http://localhost:3001"}, clear=True):
+        with patch.dict(
+            os.environ, {"CORS_ORIGINS": "http://localhost:3000,http://localhost:3001"}, clear=True
+        ):
             settings = Settings()
             assert settings.cors_origins == ["http://localhost:3000", "http://localhost:3001"]
             assert settings.cors_origins_raw == "http://localhost:3000,http://localhost:3001"
@@ -132,16 +143,26 @@ class TestSettings:
         with patch.dict(
             os.environ,
             {
+                "TWELVE_DATA_API_KEY": "twelve-key",
                 "ALPHA_VANTAGE_API_KEY": "av-key",
                 "POLYGON_API_KEY": "polygon-key",
                 "FINNHUB_API_KEY": "finnhub-key",
+                "NEWS_API_KEY": "news-key",
+                "YAHOO_FINANCE_ENABLED": "false",
+                "MARKET_DATA_SYMBOLS": '["AAPL","MSFT"]',
+                "INGESTION_INTERVAL_SECONDS": "30",
             },
             clear=True,
         ):
             settings = Settings()
+            assert settings.twelve_data_api_key == "twelve-key"
             assert settings.alpha_vantage_api_key == "av-key"
             assert settings.polygon_api_key == "polygon-key"
             assert settings.finnhub_api_key == "finnhub-key"
+            assert settings.news_api_key == "news-key"
+            assert settings.yahoo_finance_enabled is False
+            assert settings.market_data_symbols == ["AAPL", "MSFT"]
+            assert settings.ingestion_interval_seconds == 30
 
     def test_llm_settings(self):
         """Test LLM provider settings."""
@@ -150,13 +171,19 @@ class TestSettings:
             {
                 "OPENAI_API_KEY": "openai-key",
                 "ANTHROPIC_API_KEY": "anthropic-key",
+                "LLM_API_KEY": "shared-key",
                 "DEFAULT_LLM_PROVIDER": "anthropic",
                 "DEFAULT_LLM_MODEL": "claude-3-5-sonnet",
+                "LLM_MAX_TOKENS": "2048",
+                "LLM_TEMPERATURE": "0.2",
             },
             clear=True,
         ):
             settings = Settings()
+            assert settings.llm_api_key == "shared-key"
             assert settings.openai_api_key == "openai-key"
             assert settings.anthropic_api_key == "anthropic-key"
             assert settings.default_llm_provider == "anthropic"
             assert settings.default_llm_model == "claude-3-5-sonnet"
+            assert settings.llm_max_tokens == 2048
+            assert settings.llm_temperature == 0.2

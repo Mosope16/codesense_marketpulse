@@ -6,8 +6,7 @@ description = "CodeSense WebSocket Server for Real-Time Review Updates"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "portfolio-shared @ file:///home/sope/Projects/project%20series/part2/packages/python/shared",
-    "websockets>=13.0",
+        "websockets>=13.0",
     "redis>=5.2.0",
     "structlog>=25.1.0",
 ]

@@ -22,7 +22,8 @@ const mockAnalyticsData = {
 describe('AnalyticsDashboard', () => {
   it('renders without crashing', () => {
     render(<AnalyticsDashboard />);
-    expect(screen.getByText(/review analytics/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Review analytics' })).toBeInTheDocument();
+    expect(screen.getByText(/No sample charts or summary values are displayed/)).toBeInTheDocument();
   });
 
   it('shows cycle time chart', () => {

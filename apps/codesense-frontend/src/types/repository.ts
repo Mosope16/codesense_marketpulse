@@ -2,7 +2,7 @@ export type Repository = {
   id: string;
   name: string;
   owner: string;
-  description?: string;
+  description?: string | null;
   defaultBranch: string;
   visibility: 'public' | 'private';
   lastActivity: string;

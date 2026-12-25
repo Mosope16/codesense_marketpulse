@@ -1,41 +1,12 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
-import { Bell, Bot, Check, ChevronRight, Github, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
-
-function PreferenceToggle({
-  label,
-  description,
-  initialValue,
-}: {
-  label: string;
-  description: string;
-  initialValue: boolean;
-}) {
-  const [enabled, setEnabled] = useState(initialValue);
-
-  return (
-    <div className="flex items-center justify-between gap-4 border-t border-[#242c36] py-4 first:border-t-0">
-      <div>
-        <p className="text-[12px] font-medium text-[#dce2e9]">{label}</p>
-        <p className="mt-1 text-[10px] leading-4 text-[#7f8b9a]">{description}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        aria-label={label}
-        onClick={() => setEnabled((current) => !current)}
-        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${enabled ? 'bg-indigo-400' : 'bg-[#394350]'}`}
-      >
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? 'translate-x-4' : 'translate-x-0.5'}`} />
-      </button>
-    </div>
-  );
-}
+import { Bell, Bot, ChevronRight, Github, SlidersHorizontal, UserRound } from 'lucide-react';
+import { useAccount } from '@/lib/accountContext';
 
 export default function SettingsPage() {
+  const account = useAccount();
+
   return (
     <div className="min-h-full bg-[#0b0d10] px-5 py-8 text-[#e9edf3] md:px-8">
       <div className="mx-auto max-w-5xl">
@@ -62,13 +33,23 @@ export default function SettingsPage() {
             <section id="account" className="rounded-xl border border-[#252d38] bg-[#10141a] p-5">
               <div className="flex items-start gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#303a47] bg-[#171d25]"><UserRound className="h-4 w-4 text-[#a2adba]" aria-hidden="true" /></div>
-                <div><h2 className="text-sm font-semibold">Account</h2><p className="mt-1 text-[10px] text-[#7c8998]">Personal profile associated with this workspace.</p></div>
+                <div><h2 className="text-sm font-semibold">Account</h2><p className="mt-1 text-[10px] text-[#7c8998]">GitHub identity and CodeSense workspace.</p></div>
               </div>
-              <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <label className="text-[10px] text-[#8592a0]">Full name<input readOnly value="Jordan Davis" className="mt-1.5 block w-full rounded-md border border-[#2b3440] bg-[#0c1015] px-3 py-2 text-[11px] text-[#dce2e9] outline-none" /></label>
-                <label className="text-[10px] text-[#8592a0]">Email address<input readOnly value="jordan@acme.dev" className="mt-1.5 block w-full rounded-md border border-[#2b3440] bg-[#0c1015] px-3 py-2 text-[11px] text-[#dce2e9] outline-none" /></label>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-[#252d38] bg-[#0d1116] px-3.5 py-3">
+                  <p className="text-[9px] text-[#718092]">GitHub account</p>
+                  {account ? (
+                    <a href={account.user.html_url} target="_blank" rel="noreferrer" className="mt-1 block truncate text-[11px] text-[#dce2e9] hover:text-indigo-200">
+                      {account.user.name || account.user.login} <span className="text-[#8290a0]">(@{account.user.login})</span>
+                    </a>
+                  ) : <p className="mt-1 text-[11px] text-[#8290a0]">Unavailable</p>}
+                </div>
+                <div className="rounded-lg border border-[#252d38] bg-[#0d1116] px-3.5 py-3">
+                  <p className="text-[9px] text-[#718092]">Workspace</p>
+                  <p className="mt-1 truncate text-[11px] text-[#dce2e9]">{account?.workspace.name ?? 'Unavailable'}</p>
+                </div>
               </div>
-              <p className="mt-3 flex items-center gap-1.5 text-[9px] text-[#718092]"><Check className="h-3 w-3 text-emerald-300" aria-hidden="true" /> Account identity is managed by GitHub.</p>
+              <p className="mt-3 text-[9px] text-[#718092]">Private email is not requested or stored.</p>
             </section>
 
             <section id="github-integration" className="rounded-xl border border-[#252d38] bg-[#10141a] p-5">
@@ -93,11 +74,8 @@ export default function SettingsPage() {
                 </div>
                 <Link href="/settings/rules" aria-label="Configure review rules" className="text-[#7e8b9a] hover:text-white"><ChevronRight className="h-4 w-4" aria-hidden="true" /></Link>
               </div>
-              <div className="mt-3">
-                <PreferenceToggle label="Automatically review new pull requests" description="Start an AI review as soon as a pull request is opened." initialValue />
-                <PreferenceToggle label="Include informational findings" description="Show low-risk notes alongside actionable issues." initialValue={false} />
-                <PreferenceToggle label="Review draft pull requests" description="Run reviews before the pull request is marked ready." initialValue={false} />
-              </div>
+              <p className="mt-4 rounded-lg border border-[#252d38] bg-[#0d1116] px-3.5 py-3 text-[10px] leading-5 text-[#8592a0]">Global review preferences are not available yet. Automated review settings can be managed for each connected repository.</p>
+              <Link href="/repositories" className="mt-3 inline-flex text-[10px] text-indigo-200 hover:text-indigo-100">Manage repository settings →</Link>
             </section>
 
             <section id="notifications" className="rounded-xl border border-[#252d38] bg-[#10141a] p-5">
@@ -105,13 +83,9 @@ export default function SettingsPage() {
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#303a47] bg-[#171d25]"><Bell className="h-4 w-4 text-amber-200" aria-hidden="true" /></div>
                 <div><h2 className="text-sm font-semibold">Notifications</h2><p className="mt-1 text-[10px] text-[#7c8998]">Stay in the loop without adding noise.</p></div>
               </div>
-              <div className="mt-3">
-                <PreferenceToggle label="Review completion" description="Notify me when an AI review is ready." initialValue />
-                <PreferenceToggle label="Critical findings" description="Send an immediate alert for critical security or correctness issues." initialValue />
-              </div>
+              <p className="mt-4 rounded-lg border border-[#252d38] bg-[#0d1116] px-3.5 py-3 text-[10px] leading-5 text-[#8592a0]">Notification preferences are not available from the current API.</p>
             </section>
 
-            <div className="flex items-center gap-2 px-1 text-[9px] text-[#697685]"><ShieldCheck className="h-3 w-3 text-emerald-300" aria-hidden="true" /> Preferences preview locally; saving to an account is not enabled yet.</div>
           </div>
         </div>
       </div>

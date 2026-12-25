@@ -2,6 +2,16 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as githubApi from '@/lib/githubApi';
 import InstallationWizard from '@/components/InstallationWizard';
 
+jest.mock('@/lib/githubApi', () => {
+  const actual = jest.requireActual('@/lib/githubApi');
+  return {
+    __esModule: true,
+    ...actual,
+    getGitHubRepositories: jest.fn(),
+    saveGitHubRepositoryReviews: jest.fn(),
+  };
+});
+
 const repositories = [
   {
     id: '101',
@@ -45,11 +55,11 @@ describe('InstallationWizard', () => {
 
   it('loads the authenticated installation repositories and saves review preferences', async () => {
     window.history.pushState({}, '', '/install?github=connected');
-    jest.spyOn(githubApi, 'getGitHubRepositories').mockResolvedValue({
+    (githubApi.getGitHubRepositories as jest.Mock).mockResolvedValue({
       installation_id: 789,
       repositories,
     });
-    const saveSelection = jest.spyOn(githubApi, 'saveGitHubRepositoryReviews').mockResolvedValue();
+    const saveSelection = (githubApi.saveGitHubRepositoryReviews as jest.Mock).mockResolvedValue(undefined);
 
     render(<InstallationWizard />);
 
@@ -67,7 +77,7 @@ describe('InstallationWizard', () => {
 
   it('surfaces GitHub API errors instead of showing a successful setup', async () => {
     window.history.pushState({}, '', '/install?github=connected');
-    jest.spyOn(githubApi, 'getGitHubRepositories').mockRejectedValue(new Error('Could not authorize this installation.'));
+    (githubApi.getGitHubRepositories as jest.Mock).mockRejectedValue(new Error('Could not authorize this installation.'));
 
     render(<InstallationWizard />);
 

@@ -12,7 +12,7 @@ def create_celery_app(app_name: str = "portfolio") -> Celery:
         app_name,
         broker=broker_url,
         backend=result_backend,
-        include=["portfolio_shared.tasks"],
+        include=[],
     )
 
     celery_app.conf.update(

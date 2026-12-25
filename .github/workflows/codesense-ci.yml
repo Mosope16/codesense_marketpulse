@@ -1,0 +1,67 @@
+name: CodeSense CI
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'apps/codesense-*/**'
+      - 'packages/**'
+      - '.github/workflows/codesense-ci.yml'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'apps/codesense-*/**'
+      - 'packages/**'
+      - '.github/workflows/codesense-ci.yml'
+
+jobs:
+  lint-and-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run lint --workspace=apps/codesense-frontend || true
+      - run: npm run typecheck --workspace=apps/codesense-frontend || true
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install uv and dependencies
+        run: |
+          pip install uv
+          cd apps/codesense-api-gateway && uv pip install --system -e .
+          cd ../codesense-worker && uv pip install --system -e .
+      - name: Run API Gateway tests
+        run: |
+          cd apps/codesense-api-gateway
+          pytest tests/ -v

@@ -1,11 +1,11 @@
 # apps/codesense-api-gateway/app/github/webhook.py
-import hmac
 import hashlib
-from typing import Optional
+import hmac
+
 from portfolio_shared.config import settings
 
 
-def verify_signature(payload: bytes, signature_header: Optional[str], secret: Optional[str] = None) -> bool:
+def verify_signature(payload: bytes, signature_header: str | None, secret: str | None = None) -> bool:
     """
     Verify GitHub webhook signature.
 

@@ -6,7 +6,6 @@ description = "CodeSense API Gateway - GitHub App Webhook Handler"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "portfolio-shared @ file:///home/sope/Projects/project%20series/part2/packages/python/shared",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     "pydantic>=2.10.0",
@@ -30,6 +29,8 @@ dependencies = [
     "prometheus-client>=0.20.0",
     "PyJWT>=2.8.0",
     "cryptography>=42.0.0",
+    "greenlet>=3.5.6",
+    "opentelemetry-instrumentation-logging>=0.67b1",
 ]
 
 [project.optional-dependencies]
@@ -53,6 +54,7 @@ include = ["app*"]
 dev-dependencies = [
     "ruff>=0.7.0",
     "mypy>=1.11.0",
+    "aiosqlite>=0.22.1",
 ]
 
 [tool.ruff]
@@ -61,7 +63,7 @@ line-length = 100
 select = [
     "E", "F", "I", "W", "UP", "B", "C4", "PTH", "SIM", "T20", "ARG", "ERA", "PD", "PL", "TRY", "NPY", "RSE", "RET", "PERF", "PIE", "TID", "PYI", "PT", "Q", "RUF",
 ]
-ignore = ["E501", "SIM103", "SIM104", "ARG001", "ARG002", "TRY003", "PLW2901"]
+ignore = ["E501", "SIM103", "ARG001", "ARG002", "TRY003", "PLW2901"]
 fixable = ["F", "I", "W", "UP", "B", "C4", "PTH", "SIM", "T20", "ARG", "ERA", "PD", "PL", "TRY", "NPY", "RSE", "RET", "PERF", "PIE", "TID", "PYI", "PT", "Q", "RUF"]
 unfixable = ["E", "S"]
 
