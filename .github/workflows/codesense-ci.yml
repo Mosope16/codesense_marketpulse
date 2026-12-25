@@ -59,6 +59,7 @@ jobs:
       - name: Install uv and dependencies
         run: |
           pip install uv
+          uv pip install --system -e "./packages/python/shared"
           uv pip install --system -e "./apps/codesense-api-gateway[dev]"
           uv pip install --system -e "./apps/codesense-worker"
       - name: Run API Gateway tests
