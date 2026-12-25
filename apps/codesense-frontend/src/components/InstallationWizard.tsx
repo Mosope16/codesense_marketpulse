@@ -120,66 +120,67 @@ export default function InstallationWizard() {
   };
 
   return (
-    <div className="min-h-full bg-[#0b0d10] px-5 py-8 text-[#e9edf3] md:px-8">
+    <div className="min-h-full bg-black px-5 py-8 text-white md:px-8">
       <div className="mx-auto max-w-4xl">
         <div className="mb-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-300/20 bg-indigo-400/10 text-indigo-200">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/[0.05] text-white">
               <Github className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-indigo-200">GitHub / Repository setup</p>
-              <h1 className="mt-1 text-xl font-semibold tracking-[-0.03em]">Add repositories</h1>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#9a9a9a]">GitHub / Repository setup</p>
+              <h1 className="mt-1 text-2xl font-medium tracking-[-0.03em] text-white">Add repositories</h1>
             </div>
           </div>
-          <Link href="/repositories" className="text-[10px] text-[#8b98a7] transition-colors hover:text-white">
+          <Link href="/repositories" className="text-xs text-[#9a9a9a] transition-colors hover:text-white">
             Exit setup
           </Link>
         </div>
 
-        <ol aria-label="Setup progress" className="mb-6 grid grid-cols-4">
+        <ol aria-label="Setup progress" className="mb-7 grid grid-cols-4">
           {steps.map((label, index) => {
             const complete = index < step;
             const current = index === step;
             return (
               <li key={label} aria-current={current ? 'step' : undefined} className="relative flex min-w-0 flex-col items-center gap-2 text-center">
-                {index > 0 && <span className={`absolute right-1/2 top-3.5 h-px w-full ${complete ? 'bg-indigo-300/70' : 'bg-[#29313c]'}`} />}
-                <span className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border ${complete ? 'border-indigo-300 bg-indigo-300 text-[#11131a]' : current ? 'border-indigo-300/60 bg-[#1d2230] text-indigo-200' : 'border-[#313a46] bg-[#11161d] text-[#677483]'}`}>
-                  {complete ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <span className="font-mono text-[9px]">{String(index + 1).padStart(2, '0')}</span>}
+                {index > 0 && <span className={`absolute right-1/2 top-3.5 h-px w-full ${complete ? 'bg-white/60' : 'bg-white/15'}`} />}
+                <span className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border ${complete ? 'border-white bg-white text-black' : current ? 'border-white/70 bg-white/10 text-white' : 'border-white/20 bg-[#0a0a0a] text-white/40'}`}>
+                  {complete ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <span className="font-mono text-[10px]">{String(index + 1).padStart(2, '0')}</span>}
                 </span>
-                <span className={`truncate text-[9px] ${current ? 'text-[#e7ecf3]' : complete ? 'text-[#aeb9c6]' : 'text-[#687585]'}`}>{label}</span>
+                <span className={`truncate text-[10.5px] ${current ? 'text-white' : complete ? 'text-white/75' : 'text-white/40'}`}>{label}</span>
               </li>
             );
           })}
         </ol>
 
-        <main className="overflow-hidden rounded-2xl border border-[#252d38] bg-[#10141a]">
-          {error && <p role="alert" className="border-b border-rose-300/20 bg-rose-400/[0.07] px-5 py-3 text-[10px] text-rose-200">{error}</p>}
+        <main className="aw-surface overflow-hidden">
+          {error && <p role="alert" className="border-b border-rose-400/25 bg-rose-500/10 px-5 py-3 text-xs text-rose-200">{error}</p>}
 
           {step === 0 && (
             <section className="grid gap-8 p-6 md:grid-cols-[1.15fr_0.85fr] md:p-9">
               <div className="flex flex-col justify-center">
-                <p className="mb-3 font-mono text-[9px] uppercase tracking-[0.18em] text-indigo-200">Connect your source</p>
-                <h2 className="max-w-lg text-3xl font-semibold leading-tight tracking-[-0.05em] text-[#f0f3f7]">
-                  Bring your GitHub repositories into the review loop.
+                <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-[#9a9a9a]">Connect your source</p>
+                <h2 className="max-w-lg text-3xl font-medium leading-[1.1] tracking-[-0.04em] text-white">
+                  Bring your GitHub repositories into the{' '}
+                  <em className="font-serif text-[1.12em] font-normal italic text-[#9a9a9a]">review loop.</em>
                 </h2>
-                <p className="mt-4 max-w-lg text-[11px] leading-5 text-[#8995a3]">
+                <p className="mt-4 max-w-lg text-sm leading-6 text-[#9a9a9a]">
                   Install CodeSense on GitHub, choose which repositories it can access, then authorize your account so we can verify that installation.
                 </p>
-                <div className="mt-6 flex items-start gap-2.5 rounded-lg border border-[#29323e] bg-[#0c1015] p-3.5">
-                  <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-emerald-200" aria-hidden="true" />
-                  <p className="text-[9px] leading-4 text-[#8995a3]">
+                <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-white/[0.1] bg-[#050505] p-4">
+                  <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
+                  <p className="text-xs leading-5 text-[#9a9a9a]">
                     Repository access is granted on GitHub. CodeSense verifies the signed-in user before showing installation data.
                   </p>
                 </div>
-                <button type="button" onClick={startInstallation} disabled={isLoading} className="mt-6 inline-flex h-10 w-fit items-center gap-2 rounded-lg bg-indigo-300 px-4 text-[10px] font-semibold text-[#11131a] transition-colors hover:bg-indigo-200 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
+                <button type="button" onClick={startInstallation} disabled={isLoading} className="aw-btn-solid mt-6 h-11 w-fit px-5 text-xs disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                   <Github className="h-4 w-4" aria-hidden="true" /> {isLoading ? 'Connecting to GitHub…' : 'Install CodeSense on GitHub'}
                 </button>
               </div>
-              <div className="rounded-xl border border-[#252d38] bg-[#0c1015] p-5">
+              <div className="rounded-xl border border-white/[0.1] bg-[#050505] p-5">
                 <div className="mb-5">
-                  <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#758292]">Installation path</p>
-                  <p className="mt-1 text-[12px] font-medium text-[#dce2e9]">GitHub → CodeSense</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/45">Installation path</p>
+                  <p className="mt-1 text-sm font-medium text-white">GitHub → CodeSense</p>
                 </div>
                 <div className="space-y-3">
                   {[
@@ -187,9 +188,12 @@ export default function InstallationWizard() {
                     ['02', 'Verify your account', 'Authorize the installation securely'],
                     ['03', 'Enable reviews', 'Choose repositories for automated reviews'],
                   ].map(([number, title, description]) => (
-                    <div key={number} className="flex gap-3 rounded-lg border border-[#222a34] bg-[#11161d] p-3">
-                      <span className="font-mono text-[9px] text-indigo-200">{number}</span>
-                      <div><p className="text-[10px] font-medium text-[#d9e0e8]">{title}</p><p className="mt-1 text-[9px] text-[#778493]">{description}</p></div>
+                    <div key={number} className="flex gap-3 rounded-lg border border-white/[0.08] bg-[#0c0c0c] p-3.5">
+                      <span className="font-mono text-[10px] text-[#9a9a9a]">{number}</span>
+                      <div>
+                        <p className="text-xs font-medium text-white">{title}</p>
+                        <p className="mt-0.5 text-[11px] text-[#9a9a9a]">{description}</p>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -198,17 +202,17 @@ export default function InstallationWizard() {
           )}
 
           {step === 1 && (
-            <section className="p-5 md:p-7">
+            <section className="p-6 md:p-8">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-indigo-200">Step 02 / Repository access</p>
-                  <h2 className="mt-2 text-lg font-semibold tracking-[-0.03em]">Choose repositories</h2>
-                  <p className="mt-1 text-[10px] text-[#8290a0]">These are the repositories granted to the GitHub App installation.</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#9a9a9a]">Step 02 / Repository access</p>
+                  <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-white">Choose repositories</h2>
+                  <p className="mt-1 text-xs text-[#9a9a9a]">These are the repositories granted to the GitHub App installation.</p>
                 </div>
-                <label className="flex w-full max-w-[230px] items-center gap-2 rounded-lg border border-[#29323e] bg-[#0c1015] px-3 py-2">
-                  <Search className="h-3.5 w-3.5 text-[#768393]" aria-hidden="true" />
+                <label className="flex w-full max-w-[240px] items-center gap-2 rounded-lg border border-white/[0.12] bg-[#050505] px-3 py-2 focus-within:border-white/35">
+                  <Search className="h-3.5 w-3.5 text-white/45" aria-hidden="true" />
                   <span className="sr-only">Search accessible repositories</span>
-                  <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter repositories" className="min-w-0 flex-1 bg-transparent text-[10px] outline-none placeholder:text-[#687585]" />
+                  <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter repositories" className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-white/35" />
                 </label>
               </div>
 
@@ -221,44 +225,44 @@ export default function InstallationWizard() {
                       key={repo.id}
                       aria-pressed={selected}
                       onClick={() => toggleRepository(repo.id)}
-                      className={`flex w-full items-center gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${selected ? 'border-indigo-300/35 bg-indigo-300/[0.06]' : 'border-[#252d38] bg-[#0c1015] hover:border-[#394453]'}`}
+                      className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${selected ? 'border-white/35 bg-white/[0.06]' : 'border-white/[0.08] bg-[#050505] hover:border-white/20'}`}
                     >
-                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${selected ? 'border-indigo-300 bg-indigo-300 text-[#11131a]' : 'border-[#46515f] text-transparent'}`}>
+                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${selected ? 'border-white bg-white text-black' : 'border-white/30 text-transparent'}`}>
                         {selected ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[10px] font-medium text-[#e0e6ee]">{repo.owner}/{repo.name}</p>
-                        <p className="mt-1 truncate text-[9px] text-[#788595]">{repo.description ?? 'No repository description'}</p>
+                        <p className="truncate font-mono text-xs font-medium text-white">{repo.owner}/{repo.name}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-[#9a9a9a]">{repo.description ?? 'No repository description'}</p>
                       </div>
-                      <span className="hidden text-[8px] text-[#758292] sm:inline">{repo.visibility} · {repo.defaultBranch}</span>
+                      <span className="hidden font-mono text-[10px] text-white/45 sm:inline">{repo.visibility} · {repo.defaultBranch}</span>
                     </button>
                   );
                 }) : (
-                  <div className="rounded-lg border border-dashed border-[#313b48] px-4 py-10 text-center">
-                    <Github className="mx-auto h-5 w-5 text-[#8390a0]" aria-hidden="true" />
-                    <p className="mt-3 text-[10px] font-medium text-[#dce2e9]">No repositories are available to this installation.</p>
-                    <p className="mt-1 text-[9px] text-[#788595]">Use GitHub’s repository selector to grant CodeSense access, then return here.</p>
+                  <div className="rounded-xl border border-dashed border-white/15 px-4 py-12 text-center">
+                    <Github className="mx-auto h-5 w-5 text-white/50" aria-hidden="true" />
+                    <p className="mt-3 text-xs font-medium text-white">No repositories are available to this installation.</p>
+                    <p className="mt-1 text-[11px] text-[#9a9a9a]">Use GitHub’s repository selector to grant CodeSense access, then return here.</p>
                   </div>
                 )}
               </div>
-              <p className="mt-3 text-right font-mono text-[9px] text-[#7d8998]" aria-live="polite">{selectedIds.length} selected</p>
+              <p className="mt-3 text-right font-mono text-[10px] text-[#9a9a9a]" aria-live="polite">{selectedIds.length} selected</p>
             </section>
           )}
 
           {step === 2 && (
-            <section className="p-5 md:p-7">
-              <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-indigo-200">Step 03 / Review defaults</p>
-              <h2 className="mt-2 text-lg font-semibold tracking-[-0.03em]">Set the review behavior</h2>
-              <p className="mt-1 text-[10px] text-[#8290a0]">You can adjust this later from Repositories.</p>
+            <section className="p-6 md:p-8">
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#9a9a9a]">Step 03 / Review defaults</p>
+              <h2 className="mt-2 text-xl font-medium tracking-[-0.03em] text-white">Set the review behavior</h2>
+              <p className="mt-1 text-xs text-[#9a9a9a]">You can adjust this later from Repositories.</p>
 
-              <div className="mt-5 rounded-xl border border-[#252d38] bg-[#0c1015] p-4">
+              <div className="mt-5 rounded-xl border border-white/[0.1] bg-[#050505] p-5">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-300/15 bg-indigo-300/[0.06] text-indigo-200">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/[0.05] text-white">
                     <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-medium text-[#dce2e9]">Automated reviews</p>
-                    <p className="mt-1 text-[9px] leading-4 text-[#7f8b9a]">Send pull request events from selected repositories to the CodeSense review worker.</p>
+                    <p className="text-xs font-medium text-white">Automated reviews</p>
+                    <p className="mt-1 text-[11px] leading-5 text-[#9a9a9a]">Send pull request events from selected repositories to the CodeSense review worker.</p>
                   </div>
                   <button
                     type="button"
@@ -266,40 +270,45 @@ export default function InstallationWizard() {
                     aria-label="Automated reviews"
                     aria-checked={automatedReviews}
                     onClick={() => setAutomatedReviews((current) => !current)}
-                    className={`relative h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${automatedReviews ? 'bg-indigo-400' : 'bg-[#394350]'}`}
+                    className={`relative h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${automatedReviews ? 'bg-white' : 'bg-white/20'}`}
                   >
-                    <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${automatedReviews ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                    <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-transform ${automatedReviews ? 'translate-x-4 bg-black' : 'translate-x-0.5 bg-white'}`} />
                   </button>
                 </div>
               </div>
 
-              <div className="mt-4 rounded-xl border border-[#252d38] bg-[#0c1015] p-4">
-                <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#788595]">Repositories enabled for review</p>
+              <div className="mt-4 rounded-xl border border-white/[0.1] bg-[#050505] p-5">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9a9a9a]">Repositories enabled for review</p>
                 {automatedReviews && selectedRepositories.length > 0 ? (
                   <ul className="mt-3 space-y-2">
-                    {selectedRepositories.map((repo) => <li key={repo.id} className="flex items-center gap-2 text-[10px] text-[#cbd4df]"><Check className="h-3 w-3 text-emerald-200" aria-hidden="true" />{repo.owner}/{repo.name}</li>)}
+                    {selectedRepositories.map((repo) => (
+                      <li key={repo.id} className="flex items-center gap-2 font-mono text-xs text-white/90">
+                        <Check className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+                        {repo.owner}/{repo.name}
+                      </li>
+                    ))}
                   </ul>
-                ) : <p className="mt-3 text-[9px] text-[#788595]">{automatedReviews ? 'No repositories selected.' : 'Automated reviews will be disabled.'}</p>}
+                ) : <p className="mt-3 text-xs text-[#9a9a9a]">{automatedReviews ? 'No repositories selected.' : 'Automated reviews will be disabled.'}</p>}
               </div>
-              <p className="mt-4 flex items-center gap-1.5 text-[9px] text-[#768393]"><LockKeyhole className="h-3 w-3" aria-hidden="true" /> GitHub user tokens stay on the API gateway.</p>
+              <p className="mt-4 flex items-center gap-1.5 text-[11px] text-[#9a9a9a]"><LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" /> GitHub user tokens stay on the API gateway.</p>
             </section>
           )}
 
           {step === 3 && (
-            <section className="px-6 py-12 text-center md:px-10">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-emerald-300/20 bg-emerald-300/[0.08] text-emerald-200">
+            <section className="px-6 py-14 text-center md:px-10">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-emerald-400/25 bg-emerald-500/10 text-emerald-300">
                 <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               </div>
-              <p className="mt-5 font-mono text-[9px] uppercase tracking-[0.16em] text-emerald-200">GitHub App connected</p>
-              <h2 className="mt-2 text-xl font-semibold tracking-[-0.04em]">Your repositories are ready for review.</h2>
-              <p className="mx-auto mt-2 max-w-md text-[10px] leading-5 text-[#8290a0]">
+              <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.18em] text-emerald-300">GitHub App connected</p>
+              <h2 className="mt-2 text-2xl font-medium tracking-[-0.03em] text-white">Your repositories are ready for review.</h2>
+              <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-[#9a9a9a]">
                 {automatedReviews ? `${selectedRepositories.length} ${selectedRepositories.length === 1 ? 'repository is' : 'repositories are'} enabled for automated review.` : 'Automated reviews are disabled. You can enable them any time from Repositories.'}
               </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
-                <Link href="/repositories" className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-300 px-4 text-[10px] font-semibold text-[#11131a] transition-colors hover:bg-indigo-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
+              <div className="mt-7 flex flex-wrap justify-center gap-2.5">
+                <Link href="/repositories" className="aw-btn-solid h-10 px-5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                   View repositories <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
-                <button type="button" onClick={startInstallation} disabled={isLoading} className="h-9 rounded-lg border border-[#303a47] bg-[#141920] px-4 text-[10px] text-[#b3becb] transition-colors hover:bg-[#1b212a] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+                <button type="button" onClick={startInstallation} disabled={isLoading} className="aw-btn-ghost h-10 px-5 text-xs disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                   Add another installation
                 </button>
               </div>
@@ -307,16 +316,16 @@ export default function InstallationWizard() {
           )}
 
           {step > 0 && step < 3 && (
-            <footer className="flex items-center justify-between gap-3 border-t border-[#252d38] bg-[#0e1217] px-5 py-4 md:px-7">
-              <button type="button" onClick={() => setStep((current) => current - 1)} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-[10px] text-[#9ba7b5] transition-colors hover:bg-[#1a2028] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+            <footer className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-[#060606] px-6 py-4 md:px-8">
+              <button type="button" onClick={() => setStep((current) => current - 1)} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs text-[#9a9a9a] transition-colors hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back
               </button>
               {step === 2 ? (
-                <button type="button" onClick={completeInstallation} disabled={isLoading || (automatedReviews && selectedIds.length === 0)} className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-300 px-4 text-[10px] font-semibold text-[#11131a] transition-colors hover:bg-indigo-200 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
+                <button type="button" onClick={completeInstallation} disabled={isLoading || (automatedReviews && selectedIds.length === 0)} className="aw-btn-solid h-9 px-4 text-xs disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                   {isLoading ? 'Saving…' : 'Save review setup'} <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               ) : (
-                <button type="button" onClick={() => setStep((current) => current + 1)} disabled={repositories.length === 0 || selectedIds.length === 0} className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-300 px-4 text-[10px] font-semibold text-[#11131a] transition-colors hover:bg-indigo-200 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
+                <button type="button" onClick={() => setStep((current) => current + 1)} disabled={repositories.length === 0 || selectedIds.length === 0} className="aw-btn-solid h-9 px-4 text-xs disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                   Continue <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}

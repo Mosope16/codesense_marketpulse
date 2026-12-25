@@ -61,7 +61,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isCheckingSession || (!account && !sessionError)) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0b0d10] text-sm text-[#9ba7b5]" role="status">
+      <main className="flex min-h-screen items-center justify-center bg-black text-sm text-[#9a9a9a]" role="status">
         Verifying your CodeSense session…
       </main>
     );
@@ -69,11 +69,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (sessionError) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0b0d10] px-5 text-[#e9edf3]">
-        <div className="max-w-md rounded-xl border border-rose-300/20 bg-[#10141a] p-6 text-center">
-          <h1 className="text-sm font-semibold">Could not verify your session</h1>
+      <main className="flex min-h-screen items-center justify-center bg-black px-5 text-white">
+        <div className="aw-surface max-w-md border-rose-400/25 p-6 text-center">
+          <h1 className="text-sm font-medium text-white">Could not verify your session</h1>
           <p role="alert" className="mt-2 text-xs leading-5 text-rose-200">{sessionError}</p>
-          <button type="button" onClick={() => router.replace('/')} className="mt-4 rounded-md bg-indigo-300 px-3 py-2 text-xs font-semibold text-[#11131a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-200">
+          <button type="button" onClick={() => router.replace('/')} className="aw-btn-solid mt-5 h-9 px-4 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
             Return to CodeSense
           </button>
         </div>
@@ -82,15 +82,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <>
+    <div className="min-h-screen bg-black text-white">
       <AppSidebar account={account} />
       <div className="min-w-0 flex-1 pl-16 md:pl-60">
         <AppHeader account={account} onSignOut={handleSignOut} />
-        {signOutError && <p role="alert" className="border-b border-rose-300/20 bg-rose-400/[0.07] px-5 py-2 text-xs text-rose-200">{signOutError}</p>}
+        {signOutError && <p role="alert" className="border-b border-rose-400/20 bg-rose-500/10 px-5 py-2 text-xs text-rose-200">{signOutError}</p>}
         <AccountContext.Provider value={account}>
           <main>{children}</main>
         </AccountContext.Provider>
       </div>
-    </>
+    </div>
   );
 }

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BarChart3,
-  Code2,
   Folder,
   GitPullRequest,
   LayoutDashboard,
@@ -30,30 +29,41 @@ export default function AppSidebar({ account }: { account: CodeSenseAccount | nu
   const pathname = usePathname();
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-16 flex-col border-r border-[#222a34] bg-[#0e1116] md:w-60">
-      <div className="flex h-[68px] items-center gap-3 border-b border-[#202731] px-3 md:px-4">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-300/20 bg-indigo-400/10 text-indigo-200">
-          <Code2 className="h-[18px] w-[18px]" aria-hidden="true" />
-        </div>
-        <div className="hidden min-w-0 md:block">
-          <p className="text-[13px] font-semibold tracking-[-0.03em] text-[#edf0f5]">CodeSense</p>
-          <p className="mt-0.5 text-[9px] uppercase tracking-[0.16em] text-[#707d8d]">Code intelligence</p>
-        </div>
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-16 flex-col border-r border-white/[0.09] bg-[#050505] md:w-60">
+      <div className="flex h-16 items-center gap-3 border-b border-white/[0.08] px-3 md:px-5">
+        <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/[0.05] text-white">
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <g transform="rotate(-30 12 12)">
+                <circle cx="7.3" cy="3.2" r="1.45" />
+                <rect x="5.5" y="4.7" width="3.6" height="14.6" rx="1.8" />
+                <rect x="14.9" y="4.7" width="3.6" height="14.6" rx="1.8" />
+                <circle cx="16.7" cy="20.8" r="1.45" />
+              </g>
+            </svg>
+          </div>
+          <div className="hidden min-w-0 md:block">
+            <p className="text-[14.5px] font-semibold tracking-[-0.03em] text-white">
+              CodeSense<span className="font-normal text-[#9a9a9a]">.ai</span>
+            </p>
+            <p className="font-mono text-[8.5px] uppercase tracking-[0.16em] text-white/40">Workspace</p>
+          </div>
+        </Link>
       </div>
 
-      <div className="border-b border-[#202731] p-2.5 md:p-3">
-        <div className="flex items-center gap-2 rounded-lg border border-[#272f3a] bg-[#141920] px-2 py-2">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#293143] text-[#cbd3ff]">
+      <div className="border-b border-white/[0.08] p-2.5 md:p-3">
+        <div className="flex items-center gap-2.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-2">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] text-white/80">
             <Folder className="h-3.5 w-3.5" aria-hidden="true" />
           </div>
           <div className="hidden min-w-0 flex-1 md:block">
-            <p className="truncate text-[10px] font-medium text-[#d9dfe8]">{account?.workspace.name ?? 'Workspace'}</p>
-            <p className="mt-0.5 text-[9px] text-[#778493]">CodeSense</p>
+            <p className="truncate text-[11px] font-medium text-white/90">{account?.workspace.name ?? 'Workspace'}</p>
+            <p className="mt-0.5 font-mono text-[9px] text-white/45">GitHub App</p>
           </div>
         </div>
       </div>
 
-      <nav aria-label="Main navigation" className="flex-1 space-y-1 px-2 py-4">
+      <nav aria-label="Main navigation" className="flex-1 space-y-1 px-2 py-4 md:px-3">
         {navigation.map(({ label, href, icon: Icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
 
@@ -64,32 +74,32 @@ export default function AppSidebar({ account }: { account: CodeSenseAccount | nu
               aria-current={active ? 'page' : undefined}
               title={label}
               className={cn(
-                'group relative flex h-9 items-center gap-3 rounded-lg px-2.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400',
+                'group relative flex h-9 items-center gap-3 rounded-lg px-2.5 text-[12px] tracking-[-0.01em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40',
                 active
-                  ? 'bg-[#1b2029] text-[#edf0f5]'
-                  : 'text-[#8491a0] hover:bg-[#171c23] hover:text-[#d4dce6]',
+                  ? 'bg-white/[0.08] font-medium text-white'
+                  : 'text-[#9a9a9a] hover:bg-white/[0.04] hover:text-white',
               )}
             >
-              {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-indigo-300" />}
-              <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-indigo-200' : 'text-[#798696] group-hover:text-[#b9c3cf]')} aria-hidden="true" />
+              {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-white" />}
+              <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-white' : 'text-white/50 group-hover:text-white/80')} aria-hidden="true" />
               <span className="hidden md:block">{label}</span>
             </Link>
           );
         })}
       </nav>
 
-      <div className="border-t border-[#202731] p-2 md:p-3">
+      <div className="border-t border-white/[0.08] p-2 md:p-3">
         <Link
           href="/settings"
           title="Account settings"
-          className="flex items-center gap-2.5 rounded-lg px-1.5 py-2 text-left transition-colors hover:bg-[#171c23] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#343e4a] bg-[#202731] text-[#cbd4df]">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/80">
             <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
           </div>
           <div className="hidden min-w-0 flex-1 md:block">
-            <p className="truncate text-[10px] font-medium text-[#d6dde6]">{account?.user.name || account?.user.login || 'Account'}</p>
-            <p className="truncate text-[9px] text-[#738090]">@{account?.user.login ?? 'Settings'}</p>
+            <p className="truncate text-[11px] font-medium text-white/90">{account?.user.name || account?.user.login || 'Account'}</p>
+            <p className="truncate font-mono text-[9.5px] text-white/45">@{account?.user.login ?? 'settings'}</p>
           </div>
         </Link>
       </div>
