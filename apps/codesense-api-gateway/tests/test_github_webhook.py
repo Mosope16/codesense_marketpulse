@@ -103,7 +103,11 @@ def test_installation_deleted_webhook_cleans_up_sessions():
     redis = AsyncMock()
     redis.smembers.return_value = {"session-id"}
 
-    with patch("app.github.router.get_redis", return_value=redis):
+    clear_accounts = AsyncMock()
+    with (
+        patch("app.github.router.get_redis", return_value=redis),
+        patch("app.github.router._clear_installation_accounts", clear_accounts),
+    ):
         response = client.post(
             "/api/v1/github/webhook",
             content=payload,
@@ -114,6 +118,7 @@ def test_installation_deleted_webhook_cleans_up_sessions():
         )
 
     assert response.status_code == HTTP_200_OK
+    clear_accounts.assert_awaited_once_with(789)
     redis.delete.assert_has_awaits(
         [
             call("codesense:github:session:session-id"),

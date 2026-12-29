@@ -42,6 +42,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 )
             )
             await conn.execute(
+                text("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS installation_id BIGINT")
+            )
+            await conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_accounts_installation_id "
+                    "ON accounts (installation_id)"
+                )
+            )
+            await conn.execute(
                 text("ALTER TABLE rulesets ADD COLUMN IF NOT EXISTS installation_id BIGINT")
             )
             await conn.execute(

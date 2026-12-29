@@ -127,7 +127,10 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
     let message = `Review API request failed (${response.status}).`;
     try {
       const body: unknown = await response.json();
-      if (isRecord(body) && typeof body.detail === 'string') message = body.detail;
+      if (isRecord(body)) {
+        if (typeof body.message === 'string') message = body.message;
+        else if (typeof body.detail === 'string') message = body.detail;
+      }
     } catch {
       message = `Review API request failed (${response.status}).`;
     }

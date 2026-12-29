@@ -5,10 +5,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app.accounts.models import Account, Workspace
-from app.accounts.service import upsert_github_account
+from app.accounts.service import clear_github_installation, upsert_github_account
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 GITHUB_ACCOUNT_ID = 987
+TEST_INSTALLATION_ID = 42
 
 
 @pytest.mark.asyncio
@@ -32,7 +33,16 @@ async def test_github_account_creates_one_persistent_workspace():
     }
     async with session_factory() as session:
         first = await upsert_github_account(session, user)
-        second = await upsert_github_account(session, user)
+        second = await upsert_github_account(
+            session, user, installation_id=TEST_INSTALLATION_ID
+        )
+        assert second["installation_id"] == TEST_INSTALLATION_ID
+        third = await upsert_github_account(session, user)
+        assert third["installation_id"] == TEST_INSTALLATION_ID
+        await clear_github_installation(session, TEST_INSTALLATION_ID)
+        cleared = await session.get(Account, GITHUB_ACCOUNT_ID)
+        assert cleared is not None
+        assert cleared.installation_id is None
         account_count = await session.scalar(select(func.count()).select_from(Account))
         workspace_count = await session.scalar(select(func.count()).select_from(Workspace))
 

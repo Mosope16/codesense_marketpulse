@@ -146,7 +146,7 @@ def test_installation_oauth_lists_verified_repositories_and_saves_review_selecti
             "html_url": "https://github.com/sope",
         }
 
-    async def persist_github_account(_user: dict) -> dict:
+    async def persist_github_account(_user: dict, installation_id: int | None = None) -> dict:
         return {
             "id": 321,
             "login": "sope",
@@ -155,6 +155,7 @@ def test_installation_oauth_lists_verified_repositories_and_saves_review_selecti
             "html_url": "https://github.com/sope",
             "workspace_id": "workspace-321",
             "workspace_name": "sope's workspace",
+            "installation_id": installation_id,
         }
 
     async def get_user_installation_repositories(installation_id: int, access_token: str) -> list[Repository]:
@@ -253,7 +254,7 @@ def test_github_sign_in_creates_account_without_repository_access(monkeypatch):
             "html_url": "https://github.com/reviewer",
         }
 
-    async def persist_github_account(_user: dict) -> dict:
+    async def persist_github_account(_user: dict, installation_id: int | None = None) -> dict:
         return {
             "id": 654,
             "login": "reviewer",
@@ -262,10 +263,15 @@ def test_github_sign_in_creates_account_without_repository_access(monkeypatch):
             "html_url": "https://github.com/reviewer",
             "workspace_id": "workspace-654",
             "workspace_name": "reviewer's workspace",
+            "installation_id": installation_id,
         }
+
+    async def list_user_installations(_access_token: str) -> list[dict]:
+        return []
 
     monkeypatch.setattr(github_router.github_service, "exchange_oauth_code", exchange_oauth_code)
     monkeypatch.setattr(github_router.github_service, "get_authenticated_user", get_authenticated_user)
+    monkeypatch.setattr(github_router.github_service, "list_user_installations", list_user_installations)
     monkeypatch.setattr(github_router, "_persist_github_account", persist_github_account)
 
     client = TestClient(app)
@@ -303,3 +309,50 @@ def test_github_sign_in_creates_account_without_repository_access(monkeypatch):
     logout_response = client.post("/api/v1/github/auth/logout")
     assert logout_response.status_code == HTTP_OK
     assert client.get("/api/v1/github/auth/me").status_code == HTTP_UNAUTHORIZED
+
+
+def test_github_sign_in_reattaches_persisted_installation(monkeypatch):
+    redis = FakeRedis()
+    monkeypatch.setattr(github_router, "get_redis", lambda: redis)
+
+    async def exchange_oauth_code(code: str, redirect_uri: str) -> dict:
+        return {"access_token": "identity-token"}
+
+    async def get_authenticated_user(access_token: str) -> dict:
+        return {
+            "id": 654,
+            "login": "reviewer",
+            "name": None,
+            "avatar_url": None,
+            "html_url": "https://github.com/reviewer",
+        }
+
+    async def persist_github_account(_user: dict, installation_id: int | None = None) -> dict:
+        return {
+            "id": 654,
+            "login": "reviewer",
+            "name": None,
+            "avatar_url": None,
+            "html_url": "https://github.com/reviewer",
+            "workspace_id": "workspace-654",
+            "workspace_name": "reviewer's workspace",
+            "installation_id": INSTALLATION_ID,
+        }
+
+    monkeypatch.setattr(github_router.github_service, "exchange_oauth_code", exchange_oauth_code)
+    monkeypatch.setattr(github_router.github_service, "get_authenticated_user", get_authenticated_user)
+    monkeypatch.setattr(github_router, "_persist_github_account", persist_github_account)
+
+    client = TestClient(app)
+    start_response = client.post("/api/v1/github/auth/start", json={"intent": "signin"})
+    state = parse_qs(urlparse(start_response.json()["url"]).query)["state"][0]
+
+    callback_response = client.get(
+        "/api/v1/github/oauth/callback",
+        params={"code": "signin-code", "state": state},
+        follow_redirects=False,
+    )
+    assert callback_response.status_code == HTTP_SEE_OTHER
+    me = client.get("/api/v1/github/auth/me")
+    assert me.status_code == HTTP_OK
+    assert me.json()["github_app_installed"] is True

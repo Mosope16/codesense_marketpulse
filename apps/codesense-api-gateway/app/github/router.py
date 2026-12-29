@@ -16,7 +16,7 @@ from portfolio_shared.database import async_session_factory
 from portfolio_shared.redis import get_redis
 from pydantic import BaseModel, Field, ValidationError
 
-from app.accounts.service import upsert_github_account
+from app.accounts.service import clear_github_installation, upsert_github_account
 from app.github.models import CheckRun, CheckRunOutput, Repository, WebhookPayload
 from app.github.service import GitHubService
 from app.github.webhook import verify_signature
@@ -109,10 +109,19 @@ def _repository_settings_key(installation_id: int) -> str:
     return f"codesense:github:installation:{installation_id}:enabled-repositories"
 
 
-async def _persist_github_account(user: dict[str, Any]) -> dict[str, str | int | None]:
+async def _persist_github_account(
+    user: dict[str, Any], installation_id: int | None = None
+) -> dict[str, str | int | None]:
     async with async_session_factory() as db:
-        account: dict[str, str | int | None] = await upsert_github_account(db, user)
+        account: dict[str, str | int | None] = await upsert_github_account(
+            db, user, installation_id=installation_id
+        )
         return account
+
+
+async def _clear_installation_accounts(installation_id: int) -> None:
+    async with async_session_factory() as db:
+        await clear_github_installation(db, installation_id)
 
 
 def _parse_oauth_tokens(token_data: Any) -> tuple[str, str | None, int | None, int]:
@@ -319,11 +328,34 @@ async def _complete_github_signin(code: str, request: Request, frontend_url: str
     access_token, _, _, refresh_expires_in = oauth_tokens
     github_user = await _get_github_identity(access_token)
     account = await _persist_github_account(github_user)
+    saved_installation = account.get("installation_id")
+    installation_id: int | None = (
+        saved_installation if isinstance(saved_installation, int) else None
+    )
+    if installation_id is None:
+        try:
+            installations = await github_service.list_user_installations(access_token)
+            preferred = next(
+                (
+                    item
+                    for item in installations
+                    if isinstance(item.get("account"), dict)
+                    and item["account"].get("id") == github_user["id"]
+                ),
+                installations[0] if installations else None,
+            )
+            first_id = preferred.get("id") if preferred else None
+            if isinstance(first_id, int) and first_id > 0:
+                installation_id = first_id
+                account = await _persist_github_account(github_user, installation_id)
+        except (httpx.HTTPError, TypeError, ValueError):
+            installation_id = None
     ttl = min(SESSION_TTL, refresh_expires_in)
     session_id = await _store_session(
         request,
-        _session_data(account, oauth_tokens),
+        _session_data(account, oauth_tokens, installation_id),
         ttl,
+        installation_id,
     )
     return _session_redirect(frontend_url, "/dashboard", session_id, ttl)
 
@@ -347,7 +379,7 @@ async def _complete_github_installation(
         )
     access_token, _, _, refresh_expires_in = verified_tokens
     github_user = await _get_github_identity(access_token)
-    account = await _persist_github_account(github_user)
+    account = await _persist_github_account(github_user, installation_id)
     ttl = min(SESSION_TTL, refresh_expires_in)
     session_id = await _store_session(
         request,
@@ -647,6 +679,7 @@ async def handle_installation_event(payload: WebhookPayload) -> None:
             ]
         )
     await redis.delete(settings_key, session_index_key)
+    await _clear_installation_accounts(installation_id)
 
 
 async def handle_installation_repositories_event(payload: WebhookPayload) -> None:

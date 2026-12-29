@@ -113,10 +113,8 @@ class GitHubService:
             response.raise_for_status()
             return dict(response.json())
 
-    async def get_user_installation(
-        self, installation_id: int, access_token: str
-    ) -> dict[str, Any]:
-        """Verify that the authenticated GitHub user can access this installation."""
+    async def list_user_installations(self, access_token: str) -> list[dict[str, Any]]:
+        """List GitHub App installations visible to the authenticated user."""
         async with httpx.AsyncClient(timeout=15) as client:
             response = await client.get(
                 "https://api.github.com/user/installations",
@@ -127,11 +125,18 @@ class GitHubService:
             )
             response.raise_for_status()
             installations = response.json().get("installations", [])
-            found: dict[str, Any] = next(
-                (installation for installation in installations if installation.get("id") == installation_id),
-                {},
-            )
-            return dict(found)
+            return [dict(item) for item in installations if isinstance(item, dict)]
+
+    async def get_user_installation(
+        self, installation_id: int, access_token: str
+    ) -> dict[str, Any]:
+        """Verify that the authenticated GitHub user can access this installation."""
+        installations = await self.list_user_installations(access_token)
+        found: dict[str, Any] = next(
+            (installation for installation in installations if installation.get("id") == installation_id),
+            {},
+        )
+        return dict(found)
 
     async def get_authenticated_user(self, access_token: str) -> dict[str, Any]:
         """Fetch the authenticated user's public profile without requesting repository scopes."""
