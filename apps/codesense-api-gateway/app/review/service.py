@@ -1,14 +1,16 @@
 # apps/codesense-api-gateway/app/review/service.py
 """Review service - business logic for reviews and comments."""
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 
+from portfolio_shared.celery_app import create_celery_app
+from portfolio_shared.logging import get_logger
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.github.service import GitHubService
-from portfolio_shared.celery_app import create_celery_app
+from app.github.service import GitHubService, ReviewCommentParams
 from app.review.models import (
     CommentCreate,
     CommentResponse,
@@ -22,6 +24,8 @@ from app.review.models import (
     RuleSetCreate,
     RuleSetResponse,
 )
+
+logger = get_logger(__name__)
 
 
 class ReviewService:
@@ -57,21 +61,42 @@ class ReviewService:
             status=ReviewStatus.PENDING,
         )
         self.db.add(review)
-        await self.db.commit()
+        try:
+            await self.db.commit()
+        except IntegrityError:
+            await self.db.rollback()
+            existing = (await self.db.execute(stmt)).scalar_one_or_none()
+            if existing:
+                return ReviewResponse.model_validate(existing)
+            raise
         await self.db.refresh(review)
 
-        # Trigger async review task (Celery)
+        # Trigger async review task (Celery) matching worker ReviewJob shape
         self.celery_app.send_task(
             "worker_review.tasks.review_pull_request",
-            args=[review_data.installation_id, review_data.pr_number, review_data.repo_owner, review_data.repo_name],
+            args=[
+                {
+                    "installation_id": review_data.installation_id,
+                    "pr_number": review_data.pr_number,
+                    "repo_owner": review_data.repo_owner,
+                    "repo_name": review_data.repo_name,
+                    "check_run_id": None,
+                    "head_sha": review_data.commit_sha,
+                    "review_id": review.id,
+                }
+            ],
             kwargs={},
         )
 
         return ReviewResponse.model_validate(review)
 
-    async def get_review(self, review_id: str) -> ReviewResponse | None:
+    async def get_review(
+        self, review_id: str, installation_id: int | None = None
+    ) -> ReviewResponse | None:
         """Get a review by ID."""
         stmt = select(Review).where(Review.id == review_id)
+        if installation_id is not None:
+            stmt = stmt.where(Review.installation_id == installation_id)
         result = await self.db.execute(stmt)
         review = result.scalar_one_or_none()
 
@@ -94,15 +119,21 @@ class ReviewService:
         return ReviewResponse.model_validate(review)
 
     async def list_reviews(
-        self, repo_owner: str, repo_name: str, pr_number: int
+        self,
+        repo_owner: str,
+        repo_name: str,
+        pr_number: int,
+        installation_id: int | None = None,
     ) -> list[ReviewResponse]:
         """List reviews for a PR."""
         stmt = select(Review).where(
             Review.repo_owner == repo_owner,
             Review.repo_name == repo_name,
             Review.pr_number == pr_number,
-        ).order_by(Review.created_at.desc())
-        result = await self.db.execute(stmt)
+        )
+        if installation_id is not None:
+            stmt = stmt.where(Review.installation_id == installation_id)
+        result = await self.db.execute(stmt.order_by(Review.created_at.desc()))
         reviews = result.scalars().all()
 
         return [ReviewResponse.model_validate(r) for r in reviews]
@@ -120,22 +151,29 @@ class ReviewService:
 
         review.status = status
         if completed:
-            review.completed_at = datetime.utcnow()
-        review.updated_at = datetime.utcnow()
+            review.completed_at = datetime.now(UTC)
+        review.updated_at = datetime.now(UTC)
 
         await self.db.commit()
         await self.db.refresh(review)
 
         return ReviewResponse.model_validate(review)
 
-    async def get_comments(self, review_id: str) -> list[CommentResponse]:
+    async def get_comments(
+        self, review_id: str, installation_id: int | None = None
+    ) -> list[CommentResponse]:
         """Get all comments for a review."""
-        stmt = select(ReviewComment).options(
-            selectinload(ReviewComment.replies)
-        ).where(ReviewComment.review_id == review_id).order_by(
-            ReviewComment.file_path, ReviewComment.line_number
+        stmt = (
+            select(ReviewComment)
+            .join(Review, ReviewComment.review_id == Review.id)
+            .options(selectinload(ReviewComment.replies))
+            .where(ReviewComment.review_id == review_id)
         )
-        result = await self.db.execute(stmt)
+        if installation_id is not None:
+            stmt = stmt.where(Review.installation_id == installation_id)
+        result = await self.db.execute(
+            stmt.order_by(ReviewComment.file_path, ReviewComment.line_number)
+        )
         comments = result.scalars().all()
 
         # Build threaded structure
@@ -152,10 +190,16 @@ class ReviewService:
         return root_comments
 
     async def create_comment(
-        self, review_id: str, comment_data: CommentCreate, author: str = "codesense"
+        self,
+        review_id: str,
+        comment_data: CommentCreate,
+        author: str = "codesense",
+        installation_id: int | None = None,
     ) -> CommentResponse | None:
         """Create a new comment on a review."""
         stmt = select(Review).where(Review.id == review_id)
+        if installation_id is not None:
+            stmt = stmt.where(Review.installation_id == installation_id)
         result = await self.db.execute(stmt)
         review = result.scalar_one_or_none()
 
@@ -174,15 +218,24 @@ class ReviewService:
         )
         self.db.add(comment)
         await self.db.commit()
-        await self.db.refresh(comment)
+        await self.db.refresh(comment, attribute_names=["replies"])
 
         return CommentResponse.model_validate(comment)
 
     async def update_comment(
-        self, comment_id: str, comment_data: CommentUpdate
+        self,
+        comment_id: str,
+        comment_data: CommentUpdate,
+        installation_id: int | None = None,
     ) -> CommentResponse | None:
         """Update a comment."""
-        stmt = select(ReviewComment).where(ReviewComment.id == comment_id)
+        stmt = (
+            select(ReviewComment)
+            .join(Review, ReviewComment.review_id == Review.id)
+            .where(ReviewComment.id == comment_id)
+        )
+        if installation_id is not None:
+            stmt = stmt.where(Review.installation_id == installation_id)
         result = await self.db.execute(stmt)
         comment = result.scalar_one_or_none()
 
@@ -191,16 +244,24 @@ class ReviewService:
 
         if comment_data.body is not None:
             comment.body = comment_data.body
-            comment.updated_at = datetime.utcnow()
+            comment.updated_at = datetime.now(UTC)
 
         await self.db.commit()
-        await self.db.refresh(comment)
+        await self.db.refresh(comment, attribute_names=["replies"])
 
         return CommentResponse.model_validate(comment)
 
-    async def delete_comment(self, comment_id: str) -> bool:
+    async def delete_comment(
+        self, comment_id: str, installation_id: int | None = None
+    ) -> bool:
         """Delete a comment."""
-        stmt = select(ReviewComment).where(ReviewComment.id == comment_id)
+        stmt = (
+            select(ReviewComment)
+            .join(Review, ReviewComment.review_id == Review.id)
+            .where(ReviewComment.id == comment_id)
+        )
+        if installation_id is not None:
+            stmt = stmt.where(Review.installation_id == installation_id)
         result = await self.db.execute(stmt)
         comment = result.scalar_one_or_none()
 
@@ -224,38 +285,47 @@ class ReviewService:
             return None
 
         # Get review details
-        stmt = select(Review).where(Review.id == review_id)
-        result = await self.db.execute(stmt)
-        review = result.scalar_one_or_none()
+        review_stmt = select(Review).where(Review.id == review_id)
+        review_result = await self.db.execute(review_stmt)
+        review = review_result.scalar_one_or_none()
 
         if not review:
             return None
 
         try:
-            result = await self.github_service.post_review_comment(
-                installation_id=installation_id,
-                repo_owner=review.repo_owner,
-                repo_name=review.repo_name,
-                pr_number=review.pr_number,
-                body=comment.body,
-                commit_id=review.commit_sha,
-                path=comment.file_path,
-                line=comment.line_number,
-                side=comment.side,
+            gh_comment = await self.github_service.post_review_comment(
+                ReviewCommentParams(
+                    installation_id=installation_id,
+                    repo_owner=review.repo_owner,
+                    repo_name=review.repo_name,
+                    pr_number=review.pr_number,
+                    body=comment.body,
+                    commit_id=review.commit_sha,
+                    path=comment.file_path,
+                    line=comment.line_number,
+                    side=comment.side,
+                )
             )
 
-            comment.github_comment_id = result.get("id")
+            comment.github_comment_id = gh_comment.get("id")
             await self.db.commit()
-            await self.db.refresh(comment)
+            await self.db.refresh(comment, attribute_names=["replies"])
 
             return CommentResponse.model_validate(comment)
         except Exception:
-            # Log error but don't raise
+            logger.exception(
+                "failed_to_post_review_comment",
+                review_id=review_id,
+                comment_id=comment_id,
+            )
             return None
 
-    async def create_ruleset(self, ruleset_data: RuleSetCreate) -> RuleSetResponse:
+    async def create_ruleset(
+        self, ruleset_data: RuleSetCreate, installation_id: int | None = None
+    ) -> RuleSetResponse:
         """Create a new ruleset."""
         ruleset = RuleSet(
+            installation_id=installation_id,
             name=ruleset_data.name,
             description=ruleset_data.description,
             rules=json.dumps(ruleset_data.rules),
@@ -266,9 +336,13 @@ class ReviewService:
 
         return RuleSetResponse.model_validate(ruleset)
 
-    async def get_ruleset(self, ruleset_id: str) -> RuleSetResponse | None:
+    async def get_ruleset(
+        self, ruleset_id: str, installation_id: int | None = None
+    ) -> RuleSetResponse | None:
         """Get a ruleset by ID."""
         stmt = select(RuleSet).where(RuleSet.id == ruleset_id)
+        if installation_id is not None:
+            stmt = stmt.where(RuleSet.installation_id == installation_id)
         result = await self.db.execute(stmt)
         ruleset = result.scalar_one_or_none()
 
@@ -277,19 +351,27 @@ class ReviewService:
 
         return RuleSetResponse.model_validate(ruleset)
 
-    async def list_rulesets(self) -> list[RuleSetResponse]:
+    async def list_rulesets(
+        self, installation_id: int | None = None
+    ) -> list[RuleSetResponse]:
         """List all rulesets."""
-        stmt = select(RuleSet).order_by(RuleSet.created_at.desc())
-        result = await self.db.execute(stmt)
+        stmt = select(RuleSet)
+        if installation_id is not None:
+            stmt = stmt.where(RuleSet.installation_id == installation_id)
+        result = await self.db.execute(stmt.order_by(RuleSet.created_at.desc()))
         rulesets = result.scalars().all()
 
         return [RuleSetResponse.model_validate(r) for r in rulesets]
 
-    async def get_default_ruleset(self) -> RuleSetResponse | None:
+    async def get_default_ruleset(
+        self, installation_id: int | None = None
+    ) -> RuleSetResponse | None:
         """Get the default ruleset."""
         stmt = select(RuleSet).where(RuleSet.is_default)
-        result = await self.db.execute(stmt)
-        ruleset = result.scalar_one_or_none()
+        if installation_id is not None:
+            stmt = stmt.where(RuleSet.installation_id == installation_id)
+        result = await self.db.execute(stmt.order_by(RuleSet.updated_at.desc()).limit(1))
+        ruleset = result.scalars().first()
 
         if not ruleset:
             return None

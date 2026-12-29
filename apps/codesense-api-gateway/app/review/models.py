@@ -1,13 +1,14 @@
 # apps/codesense-api-gateway/app/review/models.py
 """Review models - SQLAlchemy models and Pydantic schemas."""
-from datetime import datetime
+import json
+from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Optional
+from typing import Any, Optional
 from uuid import uuid4
 
 from portfolio_shared.database import Base
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, UniqueConstraint
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -44,10 +45,13 @@ class Review(Base):
         PG_UUID(as_uuid=False), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        nullable=False,
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -59,6 +63,13 @@ class Review(Base):
     __table_args__ = (
         Index("ix_reviews_repo_pr", "repo_owner", "repo_name", "pr_number"),
         Index("ix_reviews_status", "status"),
+        UniqueConstraint(
+            "repo_owner",
+            "repo_name",
+            "pr_number",
+            "commit_sha",
+            name="uq_reviews_repo_pr_commit",
+        ),
     )
 
 
@@ -84,10 +95,13 @@ class ReviewComment(Base):
         PG_UUID(as_uuid=False), ForeignKey("review_comments.id", ondelete="CASCADE"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        nullable=False,
     )
     github_comment_id: Mapped[int | None] = mapped_column(nullable=True)
 
@@ -113,19 +127,23 @@ class RuleSet(Base):
     id: Mapped[str] = mapped_column(
         PG_UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4())
     )
+    installation_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    rules: Mapped[dict] = mapped_column(Text, nullable=False)  # JSON stored as text
+    rules: Mapped[str] = mapped_column(Text, nullable=False)  # JSON stored as text
     is_default: Mapped[bool] = mapped_column(default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        nullable=False,
     )
 
     __table_args__ = (
-        UniqueConstraint("name", name="uq_ruleset_name"),
+        UniqueConstraint("installation_id", "name", name="uq_ruleset_installation_name"),
     )
 
 
@@ -196,7 +214,7 @@ class RuleSetCreate(BaseModel):
     """Schema for creating a ruleset."""
     name: str = Field(..., description="Ruleset name")
     description: str | None = Field(None, description="Ruleset description")
-    rules: dict = Field(..., description="Rules configuration")
+    rules: dict[str, Any] = Field(..., description="Rules configuration")
 
 
 class RuleSetResponse(BaseModel):
@@ -204,12 +222,20 @@ class RuleSetResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    installation_id: int | None = None
     name: str
     description: str | None = None
-    rules: dict
+    rules: dict[str, Any]
     is_default: bool
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("rules", mode="before")
+    @classmethod
+    def parse_rules_json(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return json.loads(value)
+        return value
 
 
 # Update forward references

@@ -57,7 +57,7 @@ def _temperature_for_model(model: str) -> float:
     provider, _, model_name = model.partition("/")
     if provider == "anthropic" and model_name.startswith("claude-sonnet-5"):
         return 1.0
-    return settings.llm_temperature
+    return float(settings.llm_temperature)
 
 
 async def completion(prompt: str) -> str:

@@ -1,6 +1,6 @@
 # src/portfolio_shared/config.py
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import PostgresDsn, RedisDsn, Field, field_validator
+from pydantic import PostgresDsn, RedisDsn, Field, field_validator, model_validator
 from typing import Optional
 
 
@@ -124,6 +124,31 @@ class Settings(BaseSettings):
         if v.upper() not in valid_levels:
             raise ValueError(f"log_level must be one of {valid_levels}")
         return v.upper()
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.environment == "production":
+            if self.debug:
+                raise ValueError("DEBUG must be false in production")
+            checks = {
+                "SECRET_KEY": (self.jwt_secret_key, ("", "dev-secret-change-in-production")),
+                "GITHUB_WEBHOOK_SECRET": (self.github_webhook_secret, (None, "", "test_secret")),
+                "GITHUB_CLIENT_SECRET": (
+                    self.github_client_secret,
+                    (None, "", "test-client-secret"),
+                ),
+                "GITHUB_PRIVATE_KEY": (self.github_private_key, (None, "", "test-private-key")),
+            }
+            invalid = [name for name, (val, defaults) in checks.items() if val in defaults]
+            if invalid:
+                raise ValueError(
+                    f"Insecure default or missing secrets in production: {', '.join(invalid)}"
+                )
+            if len(self.jwt_secret_key.encode("utf-8")) < 32:
+                raise ValueError("SECRET_KEY must be at least 32 bytes in production")
+            if len(set(self.jwt_secret_key)) < 8:
+                raise ValueError("SECRET_KEY must have higher entropy in production")
+        return self
 
 
 settings = Settings()

@@ -1,5 +1,6 @@
 # apps/codesense-api-gateway/app/main.py
 """FastAPI application entry point for CodeSense API Gateway."""
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -10,6 +11,7 @@ from portfolio_shared.exceptions import register_exception_handlers
 from portfolio_shared.logging import get_logger, setup_logging
 from portfolio_shared.metrics import setup_metrics
 from portfolio_shared.tracing import setup_tracing
+from sqlalchemy import text
 
 from app.accounts import models as account_models  # noqa: F401
 from app.github.router import router as github_router
@@ -19,7 +21,7 @@ logger = get_logger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan handler."""
     # Startup
     setup_logging()
@@ -28,9 +30,96 @@ async def lifespan(app: FastAPI):
 
     logger.info("application_starting", environment=settings.environment)
 
-    # Create database tables (in production, use Alembic migrations)
+    # Create database tables and apply idempotent column updates on existing Postgres tables
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if conn.dialect.name == "postgresql":
+            await conn.execute(
+                text(
+                    "SELECT pg_advisory_xact_lock("
+                    "hashtext('codesense_api_gateway_startup_migrations')"
+                    ")"
+                )
+            )
+            await conn.execute(
+                text("ALTER TABLE rulesets ADD COLUMN IF NOT EXISTS installation_id BIGINT")
+            )
+            await conn.execute(
+                text("ALTER TABLE rulesets DROP CONSTRAINT IF EXISTS uq_ruleset_name")
+            )
+            await conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_rulesets_installation_id "
+                    "ON rulesets (installation_id)"
+                )
+            )
+            await conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_ruleset_installation_name "
+                    "ON rulesets (installation_id, name)"
+                )
+            )
+            await conn.execute(
+                text(
+                    "WITH ranked AS ("
+                    "SELECT id, FIRST_VALUE(id) OVER ("
+                    "PARTITION BY repo_owner, repo_name, pr_number, commit_sha "
+                    "ORDER BY completed_at DESC NULLS LAST, updated_at DESC, id DESC"
+                    ") AS keep_id FROM reviews"
+                    ") "
+                    "UPDATE review_comments AS rc "
+                    "SET review_id = ranked.keep_id "
+                    "FROM ranked "
+                    "WHERE rc.review_id = ranked.id AND ranked.id <> ranked.keep_id"
+                )
+            )
+            await conn.execute(
+                text(
+                    "WITH ranked_comments AS ("
+                    "SELECT id, FIRST_VALUE(id) OVER ("
+                    "PARTITION BY review_id, file_path, line_number, side, "
+                    "comment_type, author, body "
+                    "ORDER BY github_comment_id IS NOT NULL DESC, updated_at DESC, id DESC"
+                    ") AS keep_id FROM review_comments WHERE parent_id IS NULL"
+                    ") "
+                    "UPDATE review_comments AS child "
+                    "SET parent_id = ranked_comments.keep_id "
+                    "FROM ranked_comments "
+                    "WHERE child.parent_id = ranked_comments.id "
+                    "AND ranked_comments.id <> ranked_comments.keep_id"
+                )
+            )
+            await conn.execute(
+                text(
+                    "DELETE FROM review_comments rc WHERE rc.id IN ("
+                    "SELECT id FROM ("
+                    "SELECT id, ROW_NUMBER() OVER ("
+                    "PARTITION BY review_id, file_path, line_number, side, "
+                    "comment_type, author, body "
+                    "ORDER BY github_comment_id IS NOT NULL DESC, updated_at DESC, id DESC"
+                    ") AS rn FROM review_comments WHERE parent_id IS NULL"
+                    ") dup_comments WHERE dup_comments.rn > 1"
+                    ")"
+                )
+            )
+            await conn.execute(
+                text(
+                    "DELETE FROM reviews WHERE id IN ("
+                    "SELECT id FROM ("
+                    "SELECT id, ROW_NUMBER() OVER ("
+                    "PARTITION BY repo_owner, repo_name, pr_number, commit_sha "
+                    "ORDER BY completed_at DESC NULLS LAST, updated_at DESC, id DESC"
+                    ") AS rn FROM reviews"
+                    ") duplicates WHERE duplicates.rn > 1"
+                    ")"
+                )
+            )
+            await conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_reviews_repo_pr_commit "
+                    "ON reviews (repo_owner, repo_name, pr_number, commit_sha)"
+                )
+            )
 
     logger.info("application_started")
 
@@ -71,7 +160,7 @@ def create_app() -> FastAPI:
     app.include_router(review_router, prefix="/api/v1")
 
     @app.get("/health")
-    async def health_check():
+    async def health_check() -> dict[str, str]:
         """Health check endpoint."""
         return {"status": "healthy"}
 

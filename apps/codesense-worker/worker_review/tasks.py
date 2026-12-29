@@ -1,16 +1,21 @@
 import asyncio
+import hashlib
 import json
 import logging
 from datetime import UTC, datetime
-from typing import TypedDict
+from typing import Any, NotRequired, TypedDict
 
 import redis.asyncio as redis
 from app.github.models import CheckRun, CheckRunOutput
 from app.github.service import GitHubService, ReviewCommentParams
 from app.review.diff import FileDiff, parse_diff
+from app.review.models import CommentType, Review, ReviewStatus, RuleSet
+from app.review.models import ReviewComment as DbReviewComment
 from portfolio_shared.celery_app import create_celery_app
+from portfolio_shared.database import async_session_factory
 from portfolio_shared.redis import close_redis, get_redis_pool
 from redis.asyncio import ConnectionPool
+from sqlalchemy import select
 
 from worker_review.cache import compute_diff_hash, get_cached_review, set_cached_review
 from worker_review.llm import (
@@ -29,17 +34,18 @@ class ReviewJob(TypedDict):
     pr_number: int
     repo_owner: str
     repo_name: str
-    check_run_id: int
+    check_run_id: int | None
     head_sha: str
+    review_id: NotRequired[str | None]
 
 
-@celery_app.task(bind=True, max_retries=3, default_retry_delay=60)
-def review_pull_request(self, job: ReviewJob) -> None:
+@celery_app.task(bind=True, max_retries=3, default_retry_delay=60)  # type: ignore[untyped-decorator]
+def review_pull_request(self: Any, job: ReviewJob) -> None:
     """Run an AI review and report its result through the GitHub check run."""
     try:
         asyncio.run(_perform_review(job))
-    except LLMConfigurationError as error:
-        logger.error("AI review configuration error: %s", error)
+    except LLMConfigurationError:
+        logger.exception("AI review configuration error")
         _mark_failed(
             job, "AI review is not configured. Set an LLM provider API key and restart the worker."
         )
@@ -59,21 +65,119 @@ def review_pull_request(self, job: ReviewJob) -> None:
         raise self.retry(exc=error) from error
 
 
+async def _load_ruleset_for_job(job: ReviewJob) -> dict[str, Any]:
+    async with async_session_factory() as db:
+        review_id = job.get("review_id")
+        if review_id:
+            review = (
+                await db.execute(select(Review).where(Review.id == review_id))
+            ).scalar_one_or_none()
+            if review and review.ruleset_id:
+                ruleset = (
+                    await db.execute(select(RuleSet).where(RuleSet.id == review.ruleset_id))
+                ).scalar_one_or_none()
+                if ruleset:
+                    return dict(json.loads(ruleset.rules))
+
+        default_ruleset = (
+            await db.execute(
+                select(RuleSet)
+                .where(RuleSet.installation_id == job["installation_id"], RuleSet.is_default)
+                .order_by(RuleSet.updated_at.desc())
+                .limit(1)
+            )
+        ).scalars().first()
+        if default_ruleset:
+            return dict(json.loads(default_ruleset.rules))
+    return {}
+
+
+async def _persist_review_results(
+    job: ReviewJob,
+    comments: list[ReviewComment],
+) -> str:
+    now = datetime.now(UTC)
+    async with async_session_factory() as db:
+        review_id = job.get("review_id")
+        review: Review | None = None
+        if review_id:
+            review = (
+                await db.execute(select(Review).where(Review.id == review_id))
+            ).scalar_one_or_none()
+        if review is None:
+            review = (
+                await db.execute(
+                    select(Review).where(
+                        Review.repo_owner == job["repo_owner"],
+                        Review.repo_name == job["repo_name"],
+                        Review.pr_number == job["pr_number"],
+                        Review.commit_sha == job["head_sha"],
+                    )
+                )
+            ).scalar_one_or_none()
+        if review is None:
+            review = Review(
+                repo_owner=job["repo_owner"],
+                repo_name=job["repo_name"],
+                pr_number=job["pr_number"],
+                commit_sha=job["head_sha"],
+                installation_id=job["installation_id"],
+                status=ReviewStatus.COMPLETED,
+                completed_at=now,
+                updated_at=now,
+            )
+            db.add(review)
+            await db.flush()
+        else:
+            review.status = ReviewStatus.COMPLETED
+            review.completed_at = now
+            review.updated_at = now
+
+        for comment in comments:
+            db.add(
+                DbReviewComment(
+                    review_id=review.id,
+                    file_path=comment.file,
+                    line_number=comment.line,
+                    side=comment.side,
+                    comment_type=CommentType.AI_SUGGESTION,
+                    body=(
+                        f"**{comment.severity.upper()}** · {comment.confidence:.0%} confidence\n\n"
+                        f"{comment.message}\n\n**Suggested fix:** {comment.suggestion}"
+                    ),
+                    author="codesense",
+                )
+            )
+        await db.commit()
+        return str(review.id)
+
+
+def _ruleset_version(ruleset: dict[str, Any]) -> str:
+    if not ruleset:
+        return "v1"
+    encoded = json.dumps(ruleset, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()[:12]
+
+
 async def _perform_review(job: ReviewJob) -> None:
     try:
         model, _ = get_llm_model_and_api_key()
         github_service = GitHubService()
         redis_pool = get_redis_pool()
+        ruleset = await _load_ruleset_for_job(job)
         diff_text = await github_service.get_pull_request_diff(
             installation_id=job["installation_id"],
             repo_owner=job["repo_owner"],
             repo_name=job["repo_name"],
             pr_number=job["pr_number"],
         )
-        comments = await _analyze_file_diffs(parse_diff(diff_text), redis_pool, model)
+        comments = await _analyze_file_diffs(
+            parse_diff(diff_text), redis_pool, model, ruleset=ruleset
+        )
+        review_id = await _persist_review_results(job, comments)
         await _post_review_comments(github_service, job, comments)
         await _complete_check_run(github_service, job, len(comments))
-        await _publish_review_complete(redis_pool, job, len(comments))
+        await _publish_review_complete(redis_pool, job, len(comments), review_id=review_id)
     finally:
         await close_redis()
 
@@ -82,11 +186,22 @@ async def _analyze_file_diffs(
     file_diffs: list[FileDiff],
     redis_pool: ConnectionPool,
     model: str,
+    ruleset: dict[str, Any] | None = None,
 ) -> list[ReviewComment]:
+    resolved_ruleset = ruleset or {}
+    version = _ruleset_version(resolved_ruleset)
     comments: list[ReviewComment] = []
     for file_diff in file_diffs:
         if not file_diff.is_binary:
-            comments.extend(await _analyze_file_diff(file_diff, redis_pool, model))
+            comments.extend(
+                await _analyze_file_diff(
+                    file_diff,
+                    redis_pool,
+                    model,
+                    ruleset=resolved_ruleset,
+                    ruleset_version=version,
+                )
+            )
     return comments
 
 
@@ -94,9 +209,11 @@ async def _analyze_file_diff(
     file_diff: FileDiff,
     redis_pool: ConnectionPool,
     model: str,
+    ruleset: dict[str, Any] | None = None,
+    ruleset_version: str = "v1",
 ) -> list[ReviewComment]:
     diff_text = _file_diff_to_text(file_diff)
-    diff_hash = compute_diff_hash(diff_text, ruleset_version="v1", model=model)
+    diff_hash = compute_diff_hash(diff_text, ruleset_version=ruleset_version, model=model)
     valid_locations = {
         (line.new_line_num, "RIGHT")
         for chunk in file_diff.chunks
@@ -109,11 +226,11 @@ async def _analyze_file_diff(
         if line.old_line_num is not None
     }
 
-    cached = await get_cached_review(redis_pool, diff_hash, "v1", model)
+    cached = await get_cached_review(redis_pool, diff_hash, ruleset_version, model)
     if cached is not None:
         return [comment for comment in cached if (comment.line, comment.side) in valid_locations]
 
-    comments = await analyze_diff(diff_text, file_diff.filename, {})
+    comments = await analyze_diff(diff_text, file_diff.filename, ruleset or {})
     valid_comments = [
         comment for comment in comments if (comment.line, comment.side) in valid_locations
     ]
@@ -125,7 +242,7 @@ async def _analyze_file_diff(
                 "discarded_count": len(comments) - len(valid_comments),
             },
         )
-    await set_cached_review(redis_pool, diff_hash, "v1", model, valid_comments)
+    await set_cached_review(redis_pool, diff_hash, ruleset_version, model, valid_comments)
     return valid_comments
 
 
@@ -158,6 +275,8 @@ async def _complete_check_run(
     job: ReviewJob,
     comments_count: int,
 ) -> None:
+    if job["check_run_id"] is None:
+        return
     summary = (
         f"CodeSense found {comments_count} review finding(s)."
         if comments_count
@@ -183,15 +302,28 @@ async def _publish_review_complete(
     redis_pool: ConnectionPool,
     job: ReviewJob,
     comments_count: int,
+    review_id: str | None = None,
 ) -> None:
     client = redis.Redis(connection_pool=redis_pool)
+    resolved_review_id = review_id or job.get("review_id")
+    channel = (
+        f"review:{resolved_review_id}"
+        if resolved_review_id
+        else (
+            f"review:{job['installation_id']}:{job['repo_owner']}:"
+            f"{job['repo_name']}:{job['pr_number']}"
+        )
+    )
     try:
         await client.publish(
-            (
-                f"review:{job['installation_id']}:{job['repo_owner']}:"
-                f"{job['repo_name']}:{job['pr_number']}"
+            channel,
+            json.dumps(
+                {
+                    "type": "review_complete",
+                    "status": "completed",
+                    "comments_count": comments_count,
+                }
             ),
-            json.dumps({"type": "review_complete", "comments_count": comments_count}),
         )
     finally:
         await client.aclose()
@@ -205,6 +337,8 @@ def _mark_failed(job: ReviewJob, summary: str) -> None:
 
 
 async def _mark_check_run_failed(job: ReviewJob, summary: str) -> None:
+    if job["check_run_id"] is None:
+        return
     await GitHubService().update_check_run(
         installation_id=job["installation_id"],
         repo_owner=job["repo_owner"],
@@ -224,8 +358,10 @@ async def _mark_check_run_failed(job: ReviewJob, summary: str) -> None:
 def _file_diff_to_text(file_diff: FileDiff) -> str:
     """Convert a parsed file diff back to unified diff text."""
     lines = [
-        f"diff --git a/{file_diff.old_path or file_diff.filename} "
-        f"b/{file_diff.new_path or file_diff.filename}"
+        (
+            f"diff --git a/{file_diff.old_path or file_diff.filename} "
+            f"b/{file_diff.new_path or file_diff.filename}"
+        )
     ]
 
     if file_diff.is_new:

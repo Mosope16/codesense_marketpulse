@@ -59,52 +59,58 @@ function isNullableString(value: unknown): value is string | null {
 }
 
 function isReview(value: unknown): value is ReviewRecord {
-  return isRecord(value)
-    && typeof value.id === 'string'
-    && typeof value.repo_owner === 'string'
-    && typeof value.repo_name === 'string'
-    && typeof value.pr_number === 'number'
-    && typeof value.commit_sha === 'string'
-    && typeof value.installation_id === 'number'
-    && (value.status === 'pending'
-      || value.status === 'in_progress'
-      || value.status === 'completed'
-      || value.status === 'failed')
-    && isNullableString(value.ruleset_id)
-    && typeof value.created_at === 'string'
-    && typeof value.updated_at === 'string'
-    && isNullableString(value.completed_at);
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.repo_owner === 'string' &&
+    typeof value.repo_name === 'string' &&
+    typeof value.pr_number === 'number' &&
+    typeof value.commit_sha === 'string' &&
+    typeof value.installation_id === 'number' &&
+    (value.status === 'pending' ||
+      value.status === 'in_progress' ||
+      value.status === 'completed' ||
+      value.status === 'failed') &&
+    isNullableString(value.ruleset_id) &&
+    typeof value.created_at === 'string' &&
+    typeof value.updated_at === 'string' &&
+    isNullableString(value.completed_at)
+  );
 }
 
 function isReviewComment(value: unknown): value is ReviewCommentRecord {
-  return isRecord(value)
-    && typeof value.id === 'string'
-    && typeof value.review_id === 'string'
-    && typeof value.file_path === 'string'
-    && typeof value.line_number === 'number'
-    && (value.side === 'LEFT' || value.side === 'RIGHT')
-    && (value.comment_type === 'ai_suggestion'
-      || value.comment_type === 'human_comment'
-      || value.comment_type === 'inline')
-    && typeof value.body === 'string'
-    && typeof value.author === 'string'
-    && isNullableString(value.parent_id)
-    && typeof value.created_at === 'string'
-    && typeof value.updated_at === 'string'
-    && (typeof value.github_comment_id === 'number' || value.github_comment_id === null)
-    && Array.isArray(value.replies)
-    && value.replies.every(isReviewComment);
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.review_id === 'string' &&
+    typeof value.file_path === 'string' &&
+    typeof value.line_number === 'number' &&
+    (value.side === 'LEFT' || value.side === 'RIGHT') &&
+    (value.comment_type === 'ai_suggestion' ||
+      value.comment_type === 'human_comment' ||
+      value.comment_type === 'inline') &&
+    typeof value.body === 'string' &&
+    typeof value.author === 'string' &&
+    isNullableString(value.parent_id) &&
+    typeof value.created_at === 'string' &&
+    typeof value.updated_at === 'string' &&
+    (typeof value.github_comment_id === 'number' || value.github_comment_id === null) &&
+    Array.isArray(value.replies) &&
+    value.replies.every(isReviewComment)
+  );
 }
 
 function isReviewRuleSet(value: unknown): value is ReviewRuleSet {
-  return isRecord(value)
-    && typeof value.id === 'string'
-    && typeof value.name === 'string'
-    && isNullableString(value.description)
-    && isRecord(value.rules)
-    && typeof value.is_default === 'boolean'
-    && typeof value.created_at === 'string'
-    && typeof value.updated_at === 'string';
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    isNullableString(value.description) &&
+    isRecord(value.rules) &&
+    typeof value.is_default === 'boolean' &&
+    typeof value.created_at === 'string' &&
+    typeof value.updated_at === 'string'
+  );
 }
 
 async function request(path: string, init?: RequestInit): Promise<unknown> {
@@ -135,6 +141,14 @@ export async function getReview(reviewId: string): Promise<ReviewRecord> {
   const result = await request(`/reviews/${encodeURIComponent(reviewId)}`);
   if (!isReview(result)) throw new Error('Review API returned an invalid review response.');
   return result;
+}
+
+export async function getReviewWebSocketToken(reviewId: string): Promise<string> {
+  const result = await request(`/reviews/${encodeURIComponent(reviewId)}/ws-token`);
+  if (!isRecord(result) || typeof result.token !== 'string' || !result.token) {
+    throw new Error('Review API returned an invalid WebSocket token response.');
+  }
+  return result.token;
 }
 
 export async function getReviewComments(reviewId: string): Promise<ReviewCommentRecord[]> {

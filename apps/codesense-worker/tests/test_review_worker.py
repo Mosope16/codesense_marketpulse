@@ -2,6 +2,7 @@
 from unittest.mock import AsyncMock, patch
 
 import pytest
+
 from worker_review import llm
 from worker_review.llm import (
     LLMConfigurationError,
@@ -10,11 +11,19 @@ from worker_review.llm import (
     analyze_diff,
     completion,
 )
-from worker_review.tasks import _complete_check_run, _post_review_comments
+from worker_review.tasks import (
+    ReviewJob,
+    _complete_check_run,
+    _load_ruleset_for_job,
+    _persist_review_results,
+    _post_review_comments,
+    _publish_review_complete,
+    _ruleset_version,
+)
 
 
 @pytest.mark.asyncio
-async def test_analyze_diff_returns_structured_comments():
+async def test_analyze_diff_returns_structured_comments() -> None:
     mock_response = """
     [
         {"file": "test.py", "line": 10, "side": "RIGHT", "severity": "warning",
@@ -30,14 +39,18 @@ async def test_analyze_diff_returns_structured_comments():
 
 
 @pytest.mark.asyncio
-async def test_analyze_diff_handles_invalid_json():
-    with patch("worker_review.llm.completion", return_value="not json"):
-        with pytest.raises(ReviewOutputError, match="invalid JSON"):
-            await analyze_diff("code", "test.py", {})
+async def test_analyze_diff_handles_invalid_json() -> None:
+    with (
+        patch("worker_review.llm.completion", return_value="not json"),
+        pytest.raises(ReviewOutputError, match="invalid JSON"),
+    ):
+        await analyze_diff("code", "test.py", {})
 
 
 @pytest.mark.asyncio
-async def test_completion_calls_configured_litellm_provider(monkeypatch):
+async def test_completion_calls_configured_litellm_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(llm.settings, "llm_api_key", "test-api-key")
     monkeypatch.setattr(llm.settings, "default_llm_provider", "anthropic")
     monkeypatch.setattr(llm.settings, "default_llm_model", "claude-test")
@@ -48,6 +61,7 @@ async def test_completion_calls_configured_litellm_provider(monkeypatch):
 
     assert await completion("Review this diff") == "[]"
     provider_call.assert_awaited_once()
+    assert provider_call.await_args is not None
     kwargs = provider_call.await_args.kwargs
     assert kwargs["model"] == "anthropic/claude-test"
     assert kwargs["api_key"] == "test-api-key"
@@ -58,7 +72,9 @@ async def test_completion_calls_configured_litellm_provider(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_completion_uses_supported_temperature_for_claude_sonnet_5(monkeypatch):
+async def test_completion_uses_supported_temperature_for_claude_sonnet_5(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(llm.settings, "llm_api_key", "test-api-key")
     monkeypatch.setattr(llm.settings, "default_llm_provider", "anthropic")
     monkeypatch.setattr(llm.settings, "default_llm_model", "claude-sonnet-5-5")
@@ -68,11 +84,14 @@ async def test_completion_uses_supported_temperature_for_claude_sonnet_5(monkeyp
 
     await completion("Review this diff")
 
+    assert provider_call.await_args is not None
     assert provider_call.await_args.kwargs["temperature"] == 1.0
 
 
 @pytest.mark.asyncio
-async def test_completion_requires_a_provider_api_key(monkeypatch):
+async def test_completion_requires_a_provider_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(llm.settings, "llm_api_key", None)
     monkeypatch.setattr(llm.settings, "anthropic_api_key", None)
 
@@ -81,9 +100,9 @@ async def test_completion_requires_a_provider_api_key(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_review_comments_are_posted_with_current_commit_and_suggestion():
+async def test_review_comments_are_posted_with_current_commit_and_suggestion() -> None:
     github_service = AsyncMock()
-    job = {
+    job: ReviewJob = {
         "installation_id": 789,
         "pr_number": 12,
         "repo_owner": "acme",
@@ -114,9 +133,9 @@ async def test_review_comments_are_posted_with_current_commit_and_suggestion():
 
 
 @pytest.mark.asyncio
-async def test_review_check_run_is_completed_with_findings():
+async def test_review_check_run_is_completed_with_findings() -> None:
     github_service = AsyncMock()
-    job = {
+    job: ReviewJob = {
         "installation_id": 789,
         "pr_number": 12,
         "repo_owner": "acme",
@@ -132,3 +151,95 @@ async def test_review_check_run_is_completed_with_findings():
     assert kwargs["check_run"].status == "completed"
     assert kwargs["check_run"].conclusion == "neutral"
     assert "2 review finding" in kwargs["check_run"].output.summary
+
+
+@pytest.mark.asyncio
+async def test_publish_review_complete_targets_review_id_channel() -> None:
+    fake_client = AsyncMock()
+    job: ReviewJob = {
+        "installation_id": 789,
+        "pr_number": 12,
+        "repo_owner": "acme",
+        "repo_name": "api",
+        "check_run_id": None,
+        "head_sha": "commit-sha",
+        "review_id": "rev-123",
+    }
+    with patch("worker_review.tasks.redis.Redis", return_value=fake_client):
+        await _publish_review_complete(AsyncMock(), job, comments_count=3)
+
+    fake_client.publish.assert_awaited_once()
+    channel, raw_payload = fake_client.publish.await_args.args
+    assert channel == "review:rev-123"
+    assert '"status": "completed"' in raw_payload
+    assert '"comments_count": 3' in raw_payload
+
+
+@pytest.mark.asyncio
+async def test_persist_review_results_and_load_ruleset_for_job() -> None:
+    from app.review.models import Review, ReviewStatus, RuleSet
+    from app.review.models import ReviewComment as DbReviewComment
+    from portfolio_shared.database import Base
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    session_local = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with session_local() as db:
+        db.add(
+            RuleSet(
+                installation_id=789,
+                name="default-rules",
+                rules='{"severity_threshold": "high"}',
+                is_default=True,
+            )
+        )
+        await db.commit()
+
+    job: ReviewJob = {
+        "installation_id": 789,
+        "pr_number": 12,
+        "repo_owner": "acme",
+        "repo_name": "api",
+        "check_run_id": None,
+        "head_sha": "commit-sha",
+    }
+    comments = [
+        ReviewComment(
+            file="src/api.py",
+            line=18,
+            side="RIGHT",
+            severity="warning",
+            message="Empty input.",
+            suggestion="Guard early.",
+            confidence=0.9,
+        )
+    ]
+
+    with patch("worker_review.tasks.async_session_factory", session_local):
+        ruleset = await _load_ruleset_for_job(job)
+        assert ruleset == {"severity_threshold": "high"}
+        assert _ruleset_version(ruleset) != _ruleset_version({})
+        review_id = await _persist_review_results(job, comments)
+
+    async with session_local() as db:
+        review = (
+            await db.execute(select(Review).where(Review.id == review_id))
+        ).scalar_one()
+        assert review.status == ReviewStatus.COMPLETED
+        saved_comments = (
+            await db.execute(select(DbReviewComment).where(DbReviewComment.review_id == review_id))
+        ).scalars().all()
+        assert len(saved_comments) == 1
+        assert saved_comments[0].file_path == "src/api.py"
+        assert saved_comments[0].line_number == 18
+
+    await engine.dispose()

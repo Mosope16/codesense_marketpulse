@@ -3,10 +3,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, CircleAlert, CircleCheck, CircleDot, ExternalLink, FileCode2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  CircleAlert,
+  CircleCheck,
+  CircleDot,
+  ExternalLink,
+  FileCode2,
+} from 'lucide-react';
 import {
   getReview,
   getReviewComments,
+  getReviewWebSocketToken,
   type ReviewCommentRecord,
   type ReviewRecord,
   type ReviewStatus,
@@ -22,7 +30,10 @@ type ConnectionState = 'unavailable' | 'connecting' | 'live' | 'reconnecting';
 const reviewStatus = {
   pending: { label: 'Queued', style: 'border-white/20 bg-white/[0.05] text-white/80' },
   in_progress: { label: 'In progress', style: 'border-white/30 bg-white/10 text-white' },
-  completed: { label: 'Completed', style: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300' },
+  completed: {
+    label: 'Completed',
+    style: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300',
+  },
   failed: { label: 'Failed', style: 'border-rose-400/25 bg-rose-500/10 text-rose-300' },
 } satisfies Record<ReviewStatus, { label: string; style: string }>;
 
@@ -33,10 +44,15 @@ const commentTypeLabels = {
 } as const;
 
 function isReviewStatus(value: unknown): value is ReviewStatus {
-  return value === 'pending' || value === 'in_progress' || value === 'completed' || value === 'failed';
+  return (
+    value === 'pending' || value === 'in_progress' || value === 'completed' || value === 'failed'
+  );
 }
 
-function useReviewConnection(reviewId: string, onStatus: (status: ReviewStatus) => void): ConnectionState {
+function useReviewConnection(
+  reviewId: string,
+  onStatus: (status: ReviewStatus) => void
+): ConnectionState {
   const [connection, setConnection] = useState<ConnectionState>('unavailable');
 
   useEffect(() => {
@@ -51,10 +67,20 @@ function useReviewConnection(reviewId: string, onStatus: (status: ReviewStatus) 
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let socket: WebSocket | undefined;
 
-    const connect = () => {
+    const connect = async () => {
       if (!active) return;
       setConnection(attempts === 0 ? 'connecting' : 'reconnecting');
-      socket = new WebSocket(`${endpoint.replace(/\/$/, '')}/ws/reviews/${encodeURIComponent(reviewId)}`);
+      let token: string;
+      try {
+        token = await getReviewWebSocketToken(reviewId);
+      } catch {
+        if (active) setConnection('unavailable');
+        return;
+      }
+      if (!active) return;
+      socket = new WebSocket(
+        `${endpoint.replace(/\/$/, '')}/ws/reviews/${encodeURIComponent(reviewId)}?token=${encodeURIComponent(token)}`
+      );
 
       socket.onopen = () => {
         attempts = 0;
@@ -75,11 +101,16 @@ function useReviewConnection(reviewId: string, onStatus: (status: ReviewStatus) 
         if (!active) return;
         attempts += 1;
         setConnection('reconnecting');
-        reconnectTimer = setTimeout(connect, Math.min(1000 * (2 ** (attempts - 1)), 30000));
+        reconnectTimer = setTimeout(
+          () => {
+            void connect();
+          },
+          Math.min(1000 * 2 ** (attempts - 1), 30000)
+        );
       };
     };
 
-    connect();
+    void connect();
     return () => {
       active = false;
       if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -97,9 +128,17 @@ function ConnectionBadge({ state }: { state: ConnectionState }) {
     live: 'Live updates connected',
     reconnecting: 'Reconnecting to live updates',
   };
-  const dot = state === 'live' ? 'bg-emerald-300' : state === 'connecting' || state === 'reconnecting' ? 'bg-amber-300' : 'bg-white/35';
+  const dot =
+    state === 'live'
+      ? 'bg-emerald-300'
+      : state === 'connecting' || state === 'reconnecting'
+        ? 'bg-amber-300'
+        : 'bg-white/35';
   return (
-    <span className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-[#0a0a0a] px-3 py-2 text-[11px] text-[#9a9a9a]" role="status">
+    <span
+      className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-[#0a0a0a] px-3 py-2 text-[11px] text-[#9a9a9a]"
+      role="status"
+    >
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
       {labels[state]}
     </span>
@@ -108,20 +147,31 @@ function ConnectionBadge({ state }: { state: ConnectionState }) {
 
 function CommentThread({ comment, depth = 0 }: { comment: ReviewCommentRecord; depth?: number }) {
   return (
-    <li className="rounded-xl border border-white/[0.08] bg-[#050505] p-3.5" style={{ marginLeft: depth ? `${Math.min(depth, 3) * 12}px` : undefined }}>
+    <li
+      className="rounded-xl border border-white/[0.08] bg-[#050505] p-3.5"
+      style={{ marginLeft: depth ? `${Math.min(depth, 3) * 12}px` : undefined }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-white/75">{commentTypeLabels[comment.comment_type]}</span>
-        <time dateTime={comment.created_at} className="font-mono text-[10px] text-white/40">{new Date(comment.created_at).toLocaleString()}</time>
+        <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-white/75">
+          {commentTypeLabels[comment.comment_type]}
+        </span>
+        <time dateTime={comment.created_at} className="font-mono text-[10px] text-white/40">
+          {new Date(comment.created_at).toLocaleString()}
+        </time>
       </div>
       <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-white/85">{comment.body}</p>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#9a9a9a]">
-        <span>{comment.file_path}:{comment.line_number}</span>
+        <span>
+          {comment.file_path}:{comment.line_number}
+        </span>
         <span>{comment.side === 'RIGHT' ? 'new file' : 'old file'}</span>
         <span>by {comment.author}</span>
       </div>
       {comment.replies.length > 0 && (
         <ul className="mt-3 space-y-2 border-l border-white/15 pl-2.5">
-          {comment.replies.map((reply) => <CommentThread key={reply.id} comment={reply} depth={depth + 1} />)}
+          {comment.replies.map((reply) => (
+            <CommentThread key={reply.id} comment={reply} depth={depth + 1} />
+          ))}
         </ul>
       )}
     </li>
@@ -157,9 +207,13 @@ export default function ReviewDetailsPage() {
       (error: unknown) => {
         if (active) {
           const message = error instanceof Error ? error.message : 'Could not load this review.';
-          setState({ status: 'error', message, notFound: message.toLowerCase().includes('not found') });
+          setState({
+            status: 'error',
+            message,
+            notFound: message.toLowerCase().includes('not found'),
+          });
         }
-      },
+      }
     );
     return () => {
       active = false;
@@ -167,14 +221,15 @@ export default function ReviewDetailsPage() {
   }, [reviewId]);
 
   const onStatus = useCallback((status: ReviewStatus) => {
-    setState((current) => current.status === 'ready'
-      ? { ...current, review: { ...current.review, status } }
-      : current);
+    setState((current) =>
+      current.status === 'ready' ? { ...current, review: { ...current.review, status } } : current
+    );
   }, []);
   const connection = useReviewConnection(reviewId, onStatus);
   const flattenedComments = useMemo(() => {
     if (state.status !== 'ready') return [];
-    const flatten = (comments: ReviewCommentRecord[]): ReviewCommentRecord[] => comments.flatMap((comment) => [comment, ...flatten(comment.replies)]);
+    const flatten = (comments: ReviewCommentRecord[]): ReviewCommentRecord[] =>
+      comments.flatMap((comment) => [comment, ...flatten(comment.replies)]);
     return flatten(state.comments);
   }, [state]);
 
@@ -183,10 +238,16 @@ export default function ReviewDetailsPage() {
     return (
       <div className="min-h-full bg-black px-5 py-16 text-center text-white">
         <CircleAlert className="mx-auto h-6 w-6 text-amber-300" aria-hidden="true" />
-        <p className="mt-4 font-mono text-[10.5px] uppercase tracking-[0.2em] text-[#9a9a9a]">{state.notFound ? 'Review unavailable' : 'Could not load review'}</p>
-        <h1 className="mt-3 text-xl font-medium text-white">{state.notFound ? 'This review was not found.' : 'The review API request failed.'}</h1>
+        <p className="mt-4 font-mono text-[10.5px] uppercase tracking-[0.2em] text-[#9a9a9a]">
+          {state.notFound ? 'Review unavailable' : 'Could not load review'}
+        </p>
+        <h1 className="mt-3 text-xl font-medium text-white">
+          {state.notFound ? 'This review was not found.' : 'The review API request failed.'}
+        </h1>
         <p className="mx-auto mt-2 max-w-xl text-xs text-[#9a9a9a]">{state.message}</p>
-        <Link href="/reviews" className="aw-btn-ghost mt-5 h-9 px-4 text-xs">Return to reviews</Link>
+        <Link href="/reviews" className="aw-btn-ghost mt-5 h-9 px-4 text-xs">
+          Return to reviews
+        </Link>
       </div>
     );
   }
@@ -200,7 +261,12 @@ export default function ReviewDetailsPage() {
       <div className="mx-auto max-w-[1600px]">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#9a9a9a]">
-            <Link href="/reviews" className="inline-flex items-center gap-1.5 transition-colors hover:text-white"><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Reviews</Link>
+            <Link
+              href="/reviews"
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Reviews
+            </Link>
             <span className="text-white/25">/</span>
             <span className="text-white">Review #{review.pr_number}</span>
           </nav>
@@ -210,19 +276,34 @@ export default function ReviewDetailsPage() {
         <header className="mb-6 flex flex-wrap items-start justify-between gap-5 border-b border-white/[0.08] pb-5">
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs text-white/75">{review.repo_owner}/{review.repo_name}</span>
+              <span className="font-mono text-xs text-white/75">
+                {review.repo_owner}/{review.repo_name}
+              </span>
               <span className="text-white/25">·</span>
               <span className="font-mono text-xs text-[#9a9a9a]">#{review.pr_number}</span>
-              <span className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium ${status.style}`}>{status.label}</span>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium ${status.style}`}
+              >
+                {status.label}
+              </span>
             </div>
-            <h1 className="text-2xl font-medium tracking-[-0.035em] text-white md:text-[28px]">Review for pull request #{review.pr_number}</h1>
+            <h1 className="text-2xl font-medium tracking-[-0.035em] text-white md:text-[28px]">
+              Review for pull request #{review.pr_number}
+            </h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-[11px] text-[#9a9a9a]">
               <span>Commit {review.commit_sha.slice(0, 12)}</span>
               <span>Created {new Date(review.created_at).toLocaleString()}</span>
-              {review.completed_at && <span>Completed {new Date(review.completed_at).toLocaleString()}</span>}
+              {review.completed_at && (
+                <span>Completed {new Date(review.completed_at).toLocaleString()}</span>
+              )}
             </div>
           </div>
-          <a href={pullRequestUrl} target="_blank" rel="noreferrer" className="aw-btn-ghost h-9 px-3.5 text-xs">
+          <a
+            href={pullRequestUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="aw-btn-ghost h-9 px-3.5 text-xs"
+          >
             Open on GitHub <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
         </header>
@@ -238,12 +319,21 @@ export default function ReviewDetailsPage() {
             </div>
             <div className="flex min-h-[420px] flex-col items-center justify-center px-6 py-12 text-center">
               <CircleDot className="h-6 w-6 text-white/40" aria-hidden="true" />
-              <h3 className="mt-4 text-sm font-medium text-white">Diff data is not exposed by the review API</h3>
+              <h3 className="mt-4 text-sm font-medium text-white">
+                Diff data is not exposed by the review API
+              </h3>
               <p className="mt-2 max-w-md text-xs leading-6 text-[#9a9a9a]">
-                The live review record includes its repository, pull request, commit, and status. File diffs are not part of the current review response.
+                The live review record includes its repository, pull request, commit, and status.
+                File diffs are not part of the current review response.
               </p>
-              <a href={pullRequestUrl} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-white/80 hover:text-white">
-                Inspect the diff on GitHub <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <a
+                href={pullRequestUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-white/80 hover:text-white"
+              >
+                Inspect the diff on GitHub{' '}
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             </div>
           </section>
@@ -259,11 +349,15 @@ export default function ReviewDetailsPage() {
             {comments.length === 0 ? (
               <div className="px-4 py-12 text-center">
                 <CircleCheck className="mx-auto h-5 w-5 text-emerald-300" aria-hidden="true" />
-                <p className="mt-3 text-xs text-[#9a9a9a]">No comments have been recorded for this review.</p>
+                <p className="mt-3 text-xs text-[#9a9a9a]">
+                  No comments have been recorded for this review.
+                </p>
               </div>
             ) : (
               <ul className="max-h-[720px] space-y-2 overflow-y-auto p-3.5">
-                {comments.map((comment) => <CommentThread key={comment.id} comment={comment} />)}
+                {comments.map((comment) => (
+                  <CommentThread key={comment.id} comment={comment} />
+                ))}
               </ul>
             )}
           </aside>

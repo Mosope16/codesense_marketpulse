@@ -1,6 +1,7 @@
 import asyncio
 import websockets
-from websockets.http11 import Request
+from websockets.datastructures import Headers
+from websockets.http11 import Request, Response
 from websockets.exceptions import ConnectionClosedError
 import redis.asyncio as redis
 import jwt
@@ -24,7 +25,18 @@ class WebSocketServer:
             self.handle_connection,
             "0.0.0.0",
             8001,
+            process_request=self._process_request,
         )
+
+    async def _process_request(self, _connection, request: Request) -> Response | None:
+        if request.path == "/health":
+            return Response(
+                200,
+                "OK",
+                Headers([("Content-Type", "application/json")]),
+                b'{"status": "healthy"}\n',
+            )
+        return None
 
     async def stop(self):
         if self.server:

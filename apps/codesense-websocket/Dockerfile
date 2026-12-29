@@ -57,7 +57,7 @@ EXPOSE 8001
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD python -c "import asyncio; import websockets; asyncio.run(asyncio.wait_for(websockets.connect('ws://localhost:8001/health'), timeout=5))" || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=5)" || exit 1
 
 # Run application
 CMD ["python", "websocket_server.py"]

@@ -49,7 +49,10 @@ class TestSettings:
                 "LOG_LEVEL": "DEBUG",
                 "DATABASE_URL": "postgresql://test:test@localhost:5432/test",
                 "REDIS_URL": "redis://localhost:6380/0",
-                "SECRET_KEY": "super-secret-key",
+                "SECRET_KEY": "super-secret-key-with-at-least-32-bytes",
+                "GITHUB_WEBHOOK_SECRET": "prod-webhook-secret",
+                "GITHUB_CLIENT_SECRET": "prod-client-secret",
+                "GITHUB_PRIVATE_KEY": "prod-private-key",
             },
             clear=True,
         ):
@@ -60,7 +63,66 @@ class TestSettings:
             assert settings.log_level == "DEBUG"
             assert str(settings.database_url) == "postgresql://test:test@localhost:5432/test"
             assert str(settings.redis_url) == "redis://localhost:6380/0"
-            assert settings.jwt_secret_key == "super-secret-key"
+            assert settings.jwt_secret_key == "super-secret-key-with-at-least-32-bytes"
+
+    def test_production_rejects_default_secrets_and_debug(self):
+        """Production must reject debug=True and insecure default secrets."""
+        with patch.dict(
+            os.environ,
+            {
+                "ENVIRONMENT": "production",
+                "DEBUG": "false",
+                "SECRET_KEY": "super-secret-key",
+            },
+            clear=True,
+        ):
+            with pytest.raises(ValidationError, match="GITHUB_WEBHOOK_SECRET"):
+                Settings(_env_file=None)
+
+        with patch.dict(
+            os.environ,
+            {
+                "ENVIRONMENT": "production",
+                "DEBUG": "false",
+                "SECRET_KEY": "too-short-secret",
+                "GITHUB_WEBHOOK_SECRET": "prod-webhook-secret",
+                "GITHUB_CLIENT_SECRET": "prod-client-secret",
+                "GITHUB_PRIVATE_KEY": "prod-private-key",
+            },
+            clear=True,
+        ):
+            with pytest.raises(ValidationError, match="at least 32 bytes"):
+                Settings(_env_file=None)
+
+        with patch.dict(
+            os.environ,
+            {
+                "ENVIRONMENT": "production",
+                "DEBUG": "false",
+                "SECRET_KEY": "a" * 32,
+                "GITHUB_WEBHOOK_SECRET": "prod-webhook-secret",
+                "GITHUB_CLIENT_SECRET": "prod-client-secret",
+                "GITHUB_PRIVATE_KEY": "prod-private-key",
+            },
+            clear=True,
+        ):
+            with pytest.raises(ValidationError, match="higher entropy"):
+                Settings(_env_file=None)
+
+        with patch.dict(
+            os.environ,
+            {
+                "ENVIRONMENT": "production",
+                "DEBUG": "true",
+                "SECRET_KEY": "super-secret-key-with-at-least-32-bytes",
+                "GITHUB_WEBHOOK_SECRET": "prod-webhook-secret",
+                "GITHUB_CLIENT_SECRET": "prod-client-secret",
+                "GITHUB_PRIVATE_KEY": "prod-private-key",
+            },
+            clear=True,
+        ):
+            with pytest.raises(ValidationError, match="DEBUG must be false"):
+                Settings(_env_file=None)
 
     def test_environment_validation(self):
         """Test environment validation."""

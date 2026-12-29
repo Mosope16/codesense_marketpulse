@@ -1,6 +1,7 @@
 # apps/codesense-api-gateway/tests/test_github_webhook.py
 import hashlib
 import hmac
+import importlib
 import json
 import os
 from unittest.mock import AsyncMock, Mock, call, patch
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 # Set the webhook secret for testing before importing app
 os.environ["GITHUB_WEBHOOK_SECRET"] = "test_secret"
 
+from app.github.models import WebhookPayload
 from app.main import app
 
 HTTP_200_OK = 200
@@ -125,21 +127,18 @@ def test_installation_deleted_webhook_cleans_up_sessions():
 
 @pytest.mark.asyncio
 async def test_pull_request_event_queues_review_with_check_run_and_commit(monkeypatch):
-    import importlib
-
-    from app.github.models import WebhookPayload
-
     github_router = importlib.import_module("app.github.router")
 
     class FakeRedis:
         async def get(self, _key):
             return None
 
-    monkeypatch.setattr(github_router, "get_redis", lambda: FakeRedis())
+    monkeypatch.setattr(github_router, "get_redis", FakeRedis)
+    get_pull_request_diff = AsyncMock(return_value="diff")
     monkeypatch.setattr(
         github_router.github_service,
         "get_pull_request_diff",
-        AsyncMock(return_value="diff"),
+        get_pull_request_diff,
     )
     monkeypatch.setattr(
         github_router.github_service,
@@ -180,6 +179,7 @@ async def test_pull_request_event_queues_review_with_check_run_and_commit(monkey
 
     await github_router.handle_pull_request_event(payload)
 
+    get_pull_request_diff.assert_not_awaited()
     send_task.assert_called_once_with(
         "worker_review.tasks.review_pull_request",
         args=[

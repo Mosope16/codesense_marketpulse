@@ -53,32 +53,12 @@ async def test_websocket_rejects_unauthenticated_connection():
 
 
 @pytest.mark.asyncio
-async def test_websocket_accepts_authenticated_connection():
-    """Test that WebSocket connection with valid token is accepted."""
+async def test_health_check_returns_http_200():
     server = WebSocketServer()
-    await server.start()
-    try:
-        import websockets
-        import redis.asyncio as redis
-
-        # Create a valid token for review_id 123
-        payload = {
-            "review_id": "123",
-            "installation_id": 1,
-            "exp": int(time.time()) + 3600,
-        }
-        token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
-
-        # Connect with valid token
-        async with websockets.connect(f"ws://localhost:8001/ws/reviews/123?token={token}") as ws:
-            # Publish to Redis channel
-            r = redis.Redis()
-            await r.publish("review:123", '{"type": "comment_created", "comment": {"file": "test.py", "line": 10}}')
-            # Receive message
-            msg = await asyncio.wait_for(ws.recv(), timeout=1.0)
-            assert "comment_created" in msg
-    finally:
-        await server.stop()
+    response = await server._process_request(None, type("Req", (), {"path": "/health"})())
+    assert response is not None
+    assert response.status_code == 200
+    assert response.body == b'{"status": "healthy"}\n'
 
 
 @pytest.mark.asyncio

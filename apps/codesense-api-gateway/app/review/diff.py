@@ -1,6 +1,6 @@
 # apps/codesense-api-gateway/app/review/diff.py
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 # Maximum diff input size (100KB) to prevent ReDoS attacks
 MAX_DIFF_SIZE = 100 * 1024
@@ -28,16 +28,12 @@ class FileDiff:
     filename: str
     old_path: str | None = None
     new_path: str | None = None
-    chunks: list[DiffChunk] = None
+    chunks: list[DiffChunk] = field(default_factory=list)
     is_binary: bool = False
     is_new: bool = False
     is_deleted: bool = False
     is_renamed: bool = False
     similarity_index: int | None = None
-
-    def __post_init__(self):
-        if self.chunks is None:
-            self.chunks = []
 
 
 def _parse_file_header(line: str) -> tuple[str, str] | None:
@@ -136,7 +132,7 @@ def _parse_hunk_lines(
 def parse_diff(diff_text: str) -> list[FileDiff]:
     """Parse a unified diff and return a list of FileDiff objects."""
     # Input size limit to prevent ReDoS attacks
-    if len(diff_text.encode('utf-8')) > MAX_DIFF_SIZE:
+    if len(diff_text.encode("utf-8")) > MAX_DIFF_SIZE:
         raise ValueError(f"Diff input exceeds maximum size of {MAX_DIFF_SIZE} bytes")
 
     files = []

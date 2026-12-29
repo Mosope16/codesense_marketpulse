@@ -12,15 +12,12 @@ export interface ToastProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-type ToastActionElement = React.ReactElement<any>;
-
 export interface ToastT extends ToastProps {
   open: boolean;
   onOpenChange?: (open: boolean) => void;
 }
 
 const TOAST_LIMIT = 1;
-const TOAST_REMOVE_DELAY = 1000000;
 
 type ActionType =
   | { type: 'ADD_TOAST'; toast: ToastProps }
@@ -35,25 +32,21 @@ function genId() {
   return count.toString();
 }
 
-const toastTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
-
 export const reducer = (state: { toasts: ToastT[] }, action: ActionType): { toasts: ToastT[] } => {
   switch (action.type) {
     case 'ADD_TOAST':
       return {
         ...state,
-        toasts: [
-          { ...action.toast, id: genId(), open: true },
-          ...state.toasts,
-        ].slice(0, TOAST_LIMIT),
+        toasts: [{ ...action.toast, id: genId(), open: true }, ...state.toasts].slice(
+          0,
+          TOAST_LIMIT
+        ),
       };
 
     case 'UPDATE_TOAST':
       return {
         ...state,
-        toasts: state.toasts.map((t) =>
-          t.id === action.toast.id ? { ...t, ...action.toast } : t
-        ),
+        toasts: state.toasts.map((t) => (t.id === action.toast.id ? { ...t, ...action.toast } : t)),
       };
 
     case 'DISMISS_TOAST': {
@@ -61,9 +54,7 @@ export const reducer = (state: { toasts: ToastT[] }, action: ActionType): { toas
       return {
         ...state,
         toasts: state.toasts.map((t) =>
-          t.id === toastId || toastId === undefined
-            ? { ...t, open: false }
-            : t
+          t.id === toastId || toastId === undefined ? { ...t, open: false } : t
         ),
       };
     }
@@ -91,8 +82,7 @@ function dispatch(action: ActionType) {
 function toast({ ...props }: Omit<ToastProps, 'id'>) {
   const id = genId();
 
-  const update = (props: ToastProps) =>
-    dispatch({ type: 'UPDATE_TOAST', toast: { ...props, id } });
+  const update = (props: ToastProps) => dispatch({ type: 'UPDATE_TOAST', toast: { ...props, id } });
   const dismiss = () => dispatch({ type: 'DISMISS_TOAST', toastId: id });
 
   dispatch({

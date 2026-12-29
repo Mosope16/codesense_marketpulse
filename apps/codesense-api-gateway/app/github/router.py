@@ -50,7 +50,7 @@ def _encode_state(claims: dict[str, Any], expires_in: int) -> str:
         "nonce": secrets.token_urlsafe(24),
         "exp": datetime.now(UTC) + timedelta(seconds=expires_in),
     }
-    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return str(jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm))
 
 
 def _decode_state(token: str | None, expected_purpose: str) -> dict[str, Any]:
@@ -62,7 +62,7 @@ def _decode_state(token: str | None, expected_purpose: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="GitHub installation state is invalid or expired") from error
     if claims.get("purpose") != expected_purpose:
         raise HTTPException(status_code=400, detail="GitHub installation state is invalid")
-    return claims
+    return dict(claims)
 
 
 def _decode_oauth_state(token: str | None) -> dict[str, Any]:
@@ -74,7 +74,7 @@ def _decode_oauth_state(token: str | None) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="GitHub OAuth state is invalid or expired") from error
     if claims.get("purpose") not in {"github_oauth", "github_signin"}:
         raise HTTPException(status_code=400, detail="GitHub OAuth state is invalid")
-    return claims
+    return dict(claims)
 
 
 def _oauth_is_sign_in(request: Request) -> bool:
@@ -86,7 +86,7 @@ def _oauth_is_sign_in(request: Request) -> bool:
         )
     except JWTError:
         return False
-    return claims.get("purpose") == "github_signin"
+    return bool(claims.get("purpose") == "github_signin")
 
 
 def _set_cookie(response: Response, name: str, value: str, max_age: int, path: str) -> None:
@@ -115,14 +115,7 @@ async def _persist_github_account(user: dict[str, Any]) -> dict[str, str | int |
         return account
 
 
-async def _exchange_oauth_code(code: str) -> tuple[str, str | None, int | None, int]:
-    try:
-        token_data = await github_service.exchange_oauth_code(code, settings.github_oauth_redirect_url)
-    except httpx.HTTPStatusError as status_error:
-        raise HTTPException(status_code=401, detail="GitHub authorization could not be completed") from status_error
-    except httpx.RequestError as request_error:
-        raise HTTPException(status_code=502, detail="GitHub authorization could not be completed") from request_error
-
+def _parse_oauth_tokens(token_data: Any) -> tuple[str, str | None, int | None, int]:
     if not isinstance(token_data, dict):
         raise HTTPException(status_code=502, detail="GitHub returned an invalid token response")
     access_token = token_data.get("access_token")
@@ -136,6 +129,17 @@ async def _exchange_oauth_code(code: str) -> tuple[str, str | None, int | None, 
     if not isinstance(refresh_expires_in, int) or refresh_expires_in <= 0:
         raise HTTPException(status_code=502, detail="GitHub returned invalid refresh token expiration")
     return access_token, refresh_token, expires_in, refresh_expires_in
+
+
+async def _exchange_oauth_code(code: str) -> tuple[str, str | None, int | None, int]:
+    try:
+        token_data = await github_service.exchange_oauth_code(code, settings.github_oauth_redirect_url)
+    except httpx.HTTPStatusError as status_error:
+        raise HTTPException(status_code=401, detail="GitHub authorization could not be completed") from status_error
+    except httpx.RequestError as request_error:
+        raise HTTPException(status_code=502, detail="GitHub authorization could not be completed") from request_error
+
+    return _parse_oauth_tokens(token_data)
 
 
 async def _get_github_identity(access_token: str) -> dict[str, Any]:
@@ -170,18 +174,7 @@ async def _get_verified_oauth_tokens(
     except httpx.RequestError as request_error:
         raise HTTPException(status_code=502, detail="GitHub authorization could not be completed") from request_error
 
-    if not isinstance(token_data, dict):
-        raise HTTPException(status_code=502, detail="GitHub returned an invalid token response")
-    access_token = token_data.get("access_token")
-    refresh_token = token_data.get("refresh_token")
-    expires_in = token_data.get("expires_in")
-    refresh_expires_in = token_data.get("refresh_token_expires_in", SESSION_TTL)
-    if not isinstance(access_token, str):
-        raise HTTPException(status_code=502, detail="GitHub did not return a user access token")
-    if expires_in is not None and (not isinstance(expires_in, int) or not isinstance(refresh_token, str)):
-        raise HTTPException(status_code=502, detail="GitHub returned invalid expiring token details")
-    if not isinstance(refresh_expires_in, int) or refresh_expires_in <= 0:
-        raise HTTPException(status_code=502, detail="GitHub returned invalid refresh token expiration")
+    access_token, refresh_token, expires_in, refresh_expires_in = _parse_oauth_tokens(token_data)
 
     try:
         installation = await github_service.get_user_installation(installation_id, access_token)
@@ -394,7 +387,7 @@ async def github_oauth_callback(
 @router.get("/auth/me")
 async def github_auth_me(request: Request, response: Response) -> dict[str, Any]:
     """Return account and workspace identity without exposing OAuth tokens."""
-    session = await _get_github_session(request, response)
+    session = await get_github_session(request, response)
     user = session.get("user")
     workspace = session.get("workspace")
     if not isinstance(user, dict) or not isinstance(workspace, dict):
@@ -416,7 +409,7 @@ async def github_auth_logout(request: Request, response: Response) -> dict[str, 
     return {"logged_out": True}
 
 
-async def _get_github_session(request: Request, response: Response) -> dict[str, Any]:
+async def get_github_session(request: Request, response: Response) -> dict[str, Any]:
     session_id = request.cookies.get(SESSION_COOKIE)
     if not session_id:
         raise HTTPException(status_code=401, detail="Connect your GitHub account to continue")
@@ -425,7 +418,7 @@ async def _get_github_session(request: Request, response: Response) -> dict[str,
     raw_session = await redis.get(_session_key(session_id))
     if not raw_session:
         raise HTTPException(status_code=401, detail="Your GitHub session expired; reconnect to continue")
-    session = json.loads(raw_session)
+    session: dict[str, Any] = dict(json.loads(raw_session))
     now = int(datetime.now(UTC).timestamp())
     access_expires_at = session.get("access_expires_at")
     if isinstance(access_expires_at, int) and access_expires_at <= now + 60:
@@ -474,7 +467,7 @@ def _serialize_repository(
 @router.get("/repositories")
 async def github_repositories(request: Request, response: Response) -> dict[str, Any]:
     """Return repository metadata only after a GitHub App installation exists."""
-    session = await _get_github_session(request, response)
+    session = await get_github_session(request, response)
     installation_id = session.get("installation_id")
     if not isinstance(installation_id, int):
         return {"installation_id": None, "repositories": []}
@@ -508,7 +501,7 @@ async def set_github_repository_reviews(
     response: Response,
 ) -> dict[str, int]:
     """Persist which accessible repositories should trigger automated reviews."""
-    session = await _get_github_session(request, response)
+    session = await get_github_session(request, response)
     installation_id = session.get("installation_id")
     if not isinstance(installation_id, int):
         raise HTTPException(status_code=409, detail="Install the GitHub App before configuring repositories")
@@ -539,7 +532,7 @@ async def github_webhook(
     x_github_event: str | None = Header(None, alias="X-GitHub-Event"),
     x_hub_signature_256: str | None = Header(None, alias="X-Hub-Signature-256"),
     x_github_delivery: str | None = Header(None, alias="X-GitHub-Delivery"),
-):
+) -> dict[str, str]:
     """Handle GitHub webhook events."""
     # Verify signature
     body = await request.body()
@@ -592,13 +585,6 @@ async def handle_pull_request_event(payload: WebhookPayload) -> None:
         int(repository_id) for repository_id in json.loads(enabled_raw)
     }:
         return
-
-    await github_service.get_pull_request_diff(
-        installation_id=installation_id,
-        repo_owner=repo.owner.get("login", ""),
-        repo_name=repo.name,
-        pr_number=pr.number,
-    )
 
     # Create a check run for the review
     check_run = await github_service.create_check_run(
@@ -654,7 +640,12 @@ async def handle_installation_event(payload: WebhookPayload) -> None:
     session_index_key = f"codesense:github:installation:{installation_id}:sessions"
     session_ids = await redis.smembers(session_index_key)
     if session_ids:
-        await redis.delete(*[_session_key(session_id) for session_id in session_ids])
+        await redis.delete(
+            *[
+                _session_key(sid.decode() if isinstance(sid, bytes) else sid)
+                for sid in session_ids
+            ]
+        )
     await redis.delete(settings_key, session_index_key)
 
 
