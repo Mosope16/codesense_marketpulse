@@ -558,6 +558,93 @@ async def set_github_repository_reviews(
     return {"enabled_count": len(selected_ids)}
 
 
+def _serialize_pull_request(
+    repo_owner: str, repo_name: str, raw: dict[str, Any]
+) -> dict[str, str | int | bool] | None:
+    pr_id = raw.get("id")
+    number = raw.get("number")
+    title = raw.get("title")
+    state = raw.get("state")
+    html_url = raw.get("html_url")
+    updated_at = raw.get("updated_at")
+    raw_head = raw.get("head")
+    raw_base = raw.get("base")
+    raw_user = raw.get("user")
+    head: dict[str, Any] = raw_head if isinstance(raw_head, dict) else {}
+    base: dict[str, Any] = raw_base if isinstance(raw_base, dict) else {}
+    user: dict[str, Any] = raw_user if isinstance(raw_user, dict) else {}
+    if (
+        not isinstance(pr_id, int)
+        or not isinstance(number, int)
+        or not isinstance(title, str)
+        or not isinstance(state, str)
+        or not isinstance(html_url, str)
+        or not isinstance(updated_at, str)
+    ):
+        return None
+    return {
+        "id": str(pr_id),
+        "number": number,
+        "title": title,
+        "state": state,
+        "repoOwner": repo_owner,
+        "repoName": repo_name,
+        "author": str(user.get("login", "")),
+        "branch": str(head.get("ref", "")),
+        "baseBranch": str(base.get("ref", "")),
+        "headSha": str(head.get("sha", "")),
+        "draft": bool(raw.get("draft", False)),
+        "updatedAt": updated_at,
+        "url": html_url,
+    }
+
+
+@router.get("/pull-requests")
+async def github_pull_requests(request: Request, response: Response) -> dict[str, Any]:
+    """List open pull requests across enabled repositories for the current installation."""
+    session = await get_github_session(request, response)
+    installation_id = session.get("installation_id")
+    if not isinstance(installation_id, int):
+        return {"installation_id": None, "pull_requests": []}
+    try:
+        repositories = await github_service.get_user_installation_repositories(
+            installation_id, session["access_token"]
+        )
+    except (httpx.HTTPError, ValidationError, ValueError, KeyError) as error:
+        raise HTTPException(
+            status_code=502, detail="Could not load repositories from GitHub"
+        ) from error
+
+    redis = get_redis()
+    enabled_raw = await redis.get(_repository_settings_key(installation_id))
+    enabled_ids = (
+        {int(repository_id) for repository_id in json.loads(enabled_raw)}
+        if enabled_raw is not None
+        else {repository.id for repository in repositories}
+    )
+
+    pull_requests: list[dict[str, str | int | bool]] = []
+    for repo in repositories:
+        if repo.id not in enabled_ids:
+            continue
+        owner = repo.owner.get("login", "")
+        if not owner:
+            continue
+        try:
+            items = await github_service.list_pull_requests(
+                owner, repo.name, session["access_token"]
+            )
+        except (httpx.HTTPError, ValueError):
+            continue
+        for item in items:
+            serialized = _serialize_pull_request(owner, repo.name, item)
+            if serialized is not None:
+                pull_requests.append(serialized)
+
+    pull_requests.sort(key=lambda pr: str(pr["updatedAt"]), reverse=True)
+    return {"installation_id": installation_id, "pull_requests": pull_requests}
+
+
 @router.post("/webhook")
 async def github_webhook(
     request: Request,

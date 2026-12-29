@@ -8,6 +8,27 @@ type GitHubRepositoriesResponse = {
   repositories: Repository[];
 };
 
+export type GitHubPullRequest = {
+  id: string;
+  number: number;
+  title: string;
+  state: string;
+  repoOwner: string;
+  repoName: string;
+  author: string;
+  branch: string;
+  baseBranch: string;
+  headSha: string;
+  draft: boolean;
+  updatedAt: string;
+  url: string;
+};
+
+type GitHubPullRequestsResponse = {
+  installation_id: number | null;
+  pull_requests: GitHubPullRequest[];
+};
+
 export type GitHubAccount = {
   id: number;
   login: string;
@@ -63,7 +84,10 @@ async function githubRequest(path: string, init?: RequestInit): Promise<unknown>
     let detail = `GitHub request failed (${response.status}).`;
     try {
       const body: unknown = await response.json();
-      if (isRecord(body) && typeof body.detail === 'string') detail = body.detail;
+      if (isRecord(body)) {
+        if (typeof body.message === 'string') detail = body.message;
+        else if (typeof body.detail === 'string') detail = body.detail;
+      }
     } catch {
       detail = `GitHub request failed (${response.status}).`;
     }
@@ -165,4 +189,37 @@ export async function saveGitHubRepositoryReviews(repositoryIds: string[]): Prom
     method: 'PUT',
     body: JSON.stringify({ repository_ids: ids }),
   });
+}
+
+function isPullRequest(value: unknown): value is GitHubPullRequest {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.number === 'number'
+    && typeof value.title === 'string'
+    && typeof value.state === 'string'
+    && typeof value.repoOwner === 'string'
+    && typeof value.repoName === 'string'
+    && typeof value.author === 'string'
+    && typeof value.branch === 'string'
+    && typeof value.baseBranch === 'string'
+    && typeof value.headSha === 'string'
+    && typeof value.draft === 'boolean'
+    && typeof value.updatedAt === 'string'
+    && typeof value.url === 'string';
+}
+
+export async function getGitHubPullRequests(): Promise<GitHubPullRequestsResponse> {
+  const result = await githubRequest('/pull-requests');
+  if (
+    !isRecord(result)
+    || (result.installation_id !== null && typeof result.installation_id !== 'number')
+    || !Array.isArray(result.pull_requests)
+    || !result.pull_requests.every(isPullRequest)
+  ) {
+    throw new Error('GitHub API returned an invalid pull requests response.');
+  }
+  return {
+    installation_id: result.installation_id,
+    pull_requests: result.pull_requests,
+  };
 }

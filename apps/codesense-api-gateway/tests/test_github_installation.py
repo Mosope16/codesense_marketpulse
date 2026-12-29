@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from importlib import import_module
 from urllib.parse import parse_qs, urlparse
 
@@ -356,3 +357,69 @@ def test_github_sign_in_reattaches_persisted_installation(monkeypatch):
     me = client.get("/api/v1/github/auth/me")
     assert me.status_code == HTTP_OK
     assert me.json()["github_app_installed"] is True
+
+
+def test_list_pull_requests_filters_to_enabled_repositories(monkeypatch):
+    redis = FakeRedis()
+    redis.values[f"codesense:github:installation:{INSTALLATION_ID}:enabled-repositories"] = json.dumps([123])
+    redis.values["codesense:github:session:sess-pr"] = json.dumps(
+        {
+            "access_token": "user-token",
+            "installation_id": INSTALLATION_ID,
+            "user": {"id": 321, "login": "sope"},
+            "workspace": {"id": "ws-1", "name": "sope's workspace"},
+        }
+    )
+    monkeypatch.setattr(github_router, "get_redis", lambda: redis)
+
+    async def get_repos(_installation_id: int, _token: str) -> list[Repository]:
+        return [
+            Repository(
+                id=123,
+                name="enabled-repo",
+                full_name="acme/enabled-repo",
+                owner={"login": "acme"},
+                private=False,
+                html_url="https://github.com/acme/enabled-repo",
+                default_branch="main",
+            ),
+            Repository(
+                id=456,
+                name="disabled-repo",
+                full_name="acme/disabled-repo",
+                owner={"login": "acme"},
+                private=False,
+                html_url="https://github.com/acme/disabled-repo",
+                default_branch="main",
+            ),
+        ]
+
+    async def list_prs(owner: str, repo: str, _token: str) -> list[dict]:
+        assert (owner, repo) == ("acme", "enabled-repo")
+        return [
+            {
+                "id": 999,
+                "number": 1,
+                "title": "test PR",
+                "state": "open",
+                "html_url": "https://github.com/acme/enabled-repo/pull/1",
+                "updated_at": "2026-12-29T14:00:00Z",
+                "draft": False,
+                "user": {"login": "sope"},
+                "head": {"ref": "feature", "sha": "abc123"},
+                "base": {"ref": "main"},
+            }
+        ]
+
+    monkeypatch.setattr(github_router.github_service, "get_user_installation_repositories", get_repos)
+    monkeypatch.setattr(github_router.github_service, "list_pull_requests", list_prs)
+
+    client = TestClient(app)
+    client.cookies.set("codesense_github_session", "sess-pr")
+    response = client.get("/api/v1/github/pull-requests")
+    assert response.status_code == HTTP_OK
+    body = response.json()
+    assert body["installation_id"] == INSTALLATION_ID
+    assert len(body["pull_requests"]) == 1
+    assert body["pull_requests"][0]["title"] == "test PR"
+    assert body["pull_requests"][0]["repoName"] == "enabled-repo"

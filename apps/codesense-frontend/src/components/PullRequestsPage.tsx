@@ -19,7 +19,7 @@ export default function PullRequestsPage() {
                 requests
               </em>
             </h1>
-            <p className="mt-2 text-sm text-[#9a9a9a]">Review activity will appear here when the gateway exposes live pull request data.</p>
+            <p className="mt-2 text-sm text-[#9a9a9a]">Open pull requests across your enabled GitHub repositories.</p>
           </div>
           <Link href="/install" className="aw-btn-ghost h-10 px-4 text-xs">
             <GitPullRequest className="h-3.5 w-3.5" aria-hidden="true" />

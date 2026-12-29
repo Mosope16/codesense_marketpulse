@@ -193,6 +193,32 @@ class GitHubService:
             response.raise_for_status()
             return response.text
 
+    async def list_pull_requests(
+        self,
+        repo_owner: str,
+        repo_name: str,
+        access_token: str,
+        state: str = "open",
+    ) -> list[dict[str, Any]]:
+        """List pull requests for a repository using the user's OAuth token."""
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.get(
+                f"https://api.github.com/repos/{repo_owner}/{repo_name}/pulls",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Accept": "application/vnd.github+json",
+                },
+                params={
+                    "state": state,
+                    "sort": "updated",
+                    "direction": "desc",
+                    "per_page": 30,
+                },
+            )
+            response.raise_for_status()
+            payload = response.json()
+            return [dict(item) for item in payload if isinstance(item, dict)]
+
     async def create_check_run(
         self,
         installation_id: int,
