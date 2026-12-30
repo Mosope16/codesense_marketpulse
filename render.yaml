@@ -1,0 +1,104 @@
+services:
+  - type: web
+    name: codesense-api-gateway
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/codesense-api-gateway/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: CODESENSE_FRONTEND_URL
+        value: https://mycodesense.vercel.app
+      - key: CORS_ORIGINS
+        value: https://mycodesense.vercel.app
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CELERY_BROKER_URL
+        sync: false
+      - key: CELERY_RESULT_BACKEND
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: GITHUB_APP_ID
+        sync: false
+      - key: GITHUB_APP_SLUG
+        sync: false
+      - key: GITHUB_WEBHOOK_SECRET
+        sync: false
+      - key: GITHUB_PRIVATE_KEY
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_OAUTH_REDIRECT_URL
+        sync: false
+
+  - type: web
+    name: codesense-websocket
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/codesense-websocket/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: REDIS_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+
+  - type: web
+    name: marketpulse-api-gateway
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/marketpulse-api-gateway/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: CORS_ORIGINS
+        value: https://marketpulse-blond-eight.vercel.app
+      - key: DATABASE_URL
+        sync: false
+      - key: TIMESCALEDB_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CELERY_BROKER_URL
+        sync: false
+      - key: CELERY_RESULT_BACKEND
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: YAHOO_FINANCE_ENABLED
+        value: "true"
+
+  - type: web
+    name: marketpulse-websocket
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/marketpulse-websocket/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: REDIS_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
