@@ -18,14 +18,14 @@ def setup_tracing(service_name: str) -> None:
         resource=Resource.create({SERVICE_NAME: service_name})
     )
 
-    # OTLP exporter for production
-    if settings.environment != "development":
+    # OTLP exporter for production when explicitly enabled
+    if settings.otel_enabled and settings.environment != "development":
         provider.add_span_processor(
             BatchSpanProcessor(
-                OTLPSpanExporter(endpoint=settings.OTEL_EXPORTER_OTLP_ENDPOINT)
+                OTLPSpanExporter(endpoint=settings.otel_exporter_otlp_endpoint)
             )
         )
-    else:
+    elif settings.environment == "development":
         # Console exporter for development
         provider.add_span_processor(
             BatchSpanProcessor(ConsoleSpanExporter())
