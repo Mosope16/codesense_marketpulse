@@ -78,7 +78,8 @@ async def batch_insert_ticks(ticks: list[PriceTick]) -> None:
     if not settings.timescaledb_url:
         return
 
-    connection = await asyncpg.connect(str(settings.timescaledb_url))
+    dsn = str(settings.timescaledb_url).replace("postgresql+asyncpg://", "postgresql://", 1)
+    connection = await asyncpg.connect(dsn)
     try:
         await connection.execute(
             """

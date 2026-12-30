@@ -102,7 +102,10 @@ class AlphaVantageProvider(BaseProvider):
 
 class YahooFinanceProvider(BaseProvider):
     async def _fetch(self, url: str, params: dict[str, str]) -> dict:
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(
+            timeout=10,
+            headers={"User-Agent": "Mozilla/5.0"},
+        ) as client:
             response = await client.get(url, params=params)
             response.raise_for_status()
             return response.json()
@@ -126,7 +129,7 @@ class YahooFinanceProvider(BaseProvider):
                 ticks.append(
                     PriceTick(
                         symbol=str(meta.get("symbol", symbol)),
-                        timestamp=datetime.fromtimestamp(timestamps[index]),
+                        timestamp=datetime.fromtimestamp(timestamps[index], tz=UTC),
                         bid=Decimal(str(meta.get("bid", last))),
                         ask=Decimal(str(meta.get("ask", last))),
                         last=last,

@@ -43,11 +43,13 @@ services:
       dockerfile: apps/marketpulse-api-gateway/Dockerfile
     ports: ["8002:8002"]
     environment:
-      - DATABASE_URL=******postgres:5432/portfolio
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/portfolio
       - TIMESCALEDB_URL=postgresql+asyncpg://postgres:postgres@timescaledb:5432/portfolio
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - SECRET_KEY=${SECRET_KEY:-dev-secret-change-in-production}
+      - CORS_ORIGINS=${MARKETPULSE_CORS_ORIGINS:-http://localhost:3002,http://127.0.0.1:3002}
       - TWELVE_DATA_API_KEY=${TWELVE_DATA_API_KEY:-}
       - ALPHA_VANTAGE_API_KEY=${ALPHA_VANTAGE_API_KEY:-}
       - NEWS_API_KEY=${NEWS_API_KEY:-}
@@ -61,6 +63,8 @@ services:
       timeout: 5s
       retries: 5
     depends_on:
+      postgres:
+        condition: service_healthy
       timescaledb:
         condition: service_healthy
       redis:
@@ -71,6 +75,7 @@ services:
       context: .
       dockerfile: apps/marketpulse-worker/Dockerfile
     environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/portfolio
       - TIMESCALEDB_URL=postgresql+asyncpg://postgres:postgres@timescaledb:5432/portfolio
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
@@ -78,11 +83,16 @@ services:
       - TWELVE_DATA_API_KEY=${TWELVE_DATA_API_KEY:-}
       - ALPHA_VANTAGE_API_KEY=${ALPHA_VANTAGE_API_KEY:-}
       - NEWS_API_KEY=${NEWS_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - DEFAULT_LLM_PROVIDER=${DEFAULT_LLM_PROVIDER:-gemini}
+      - DEFAULT_LLM_MODEL=${DEFAULT_LLM_MODEL:-gemini-3.5-flash-lite}
       - YAHOO_FINANCE_ENABLED=${YAHOO_FINANCE_ENABLED:-true}
       - INGESTION_INTERVAL_SECONDS=${INGESTION_INTERVAL_SECONDS:-60}
       - ENVIRONMENT=development
       - DEBUG=true
     depends_on:
+      postgres:
+        condition: service_healthy
       timescaledb:
         condition: service_healthy
       redis:
@@ -208,6 +218,9 @@ services:
     build:
       context: .
       dockerfile: apps/marketpulse-web/Dockerfile
+      args:
+        VITE_MARKETPULSE_API_URL: http://localhost:8002
+        VITE_MARKETPULSE_WS_URL: ws://localhost:8003
     ports: ["3002:3002"]
     environment:
       - VITE_MARKETPULSE_API_URL=http://localhost:8002

@@ -77,7 +77,8 @@ async def get_market_history(
         return []
 
     start = datetime.now(UTC) - timedelta(days=range_days)
-    connection = await asyncpg.connect(str(settings.timescaledb_url))
+    dsn = str(settings.timescaledb_url).replace("postgresql+asyncpg://", "postgresql://", 1)
+    connection = await asyncpg.connect(dsn)
     try:
         rows = await connection.fetch(
             """
