@@ -82,8 +82,7 @@ def test_review_endpoints_require_authentication():
 def test_trigger_review_dispatches_review_job_dict():
     client = TestClient(app)
     send_task = MagicMock()
-    with patch("app.review.service.create_celery_app") as mock_celery:
-        mock_celery.return_value.send_task = send_task
+    with patch("app.review.service._celery_app.send_task", send_task):
         response = client.post(
             "/api/v1/repos/test/repo/prs/1/review",
             json={
@@ -137,8 +136,7 @@ def test_trigger_review_rejects_mismatched_installation():
 
 def test_get_review_scopes_to_installation():
     client = TestClient(app)
-    with patch("app.review.service.create_celery_app") as mock_celery:
-        mock_celery.return_value.send_task = MagicMock()
+    with patch("app.review.service._celery_app.send_task", MagicMock()):
         create_response = client.post(
             "/api/v1/repos/test/repo/prs/1/review",
             json={
@@ -244,16 +242,18 @@ async def test_post_comment_to_github_passes_review_comment_params():
         )
         assert comment is not None
 
-        service.github_service.post_review_comment = AsyncMock(
-            return_value={"id": GITHUB_COMMENT_ID}
-        )
-        updated = await service.post_comment_to_github(
-            review.id, comment.id, INSTALLATION_ID
-        )
+        with patch.object(
+            service.github_service,
+            "post_review_comment",
+            AsyncMock(return_value={"id": GITHUB_COMMENT_ID}),
+        ) as mock_post:
+            updated = await service.post_comment_to_github(
+                review.id, comment.id, INSTALLATION_ID
+            )
 
-        assert updated is not None
-        assert updated.github_comment_id == GITHUB_COMMENT_ID
-        params = service.github_service.post_review_comment.await_args.args[0]
+            assert updated is not None
+            assert updated.github_comment_id == GITHUB_COMMENT_ID
+            params = mock_post.await_args.args[0]
         assert isinstance(params, ReviewCommentParams)
         assert params.installation_id == INSTALLATION_ID
         assert params.repo_owner == "acme"
@@ -266,8 +266,7 @@ async def test_post_comment_to_github_passes_review_comment_params():
 
 def test_get_review_ws_token_issues_scoped_jwt():
     client = TestClient(app)
-    with patch("app.review.service.create_celery_app") as mock_celery:
-        mock_celery.return_value.send_task = MagicMock()
+    with patch("app.review.service._celery_app.send_task", MagicMock()):
         create_response = client.post(
             "/api/v1/repos/test/repo/prs/1/review",
             json={
@@ -359,8 +358,7 @@ async def test_get_default_ruleset_handles_multiple_defaults():
 
 def test_comment_feedback_populates_ai_accuracy():
     client = TestClient(app)
-    with patch("app.review.service.create_celery_app") as mock_celery:
-        mock_celery.return_value.send_task = MagicMock()
+    with patch("app.review.service._celery_app.send_task", MagicMock()):
         review_id = client.post(
             "/api/v1/repos/test/repo/prs/1/review",
             json={
@@ -392,3 +390,27 @@ def test_comment_feedback_populates_ai_accuracy():
     assert len(analytics["aiAccuracy"]) == 1
     expected_accuracy = 50.0
     assert analytics["aiAccuracy"][0]["accuracy"] == expected_accuracy
+
+
+@pytest.mark.asyncio
+async def test_create_review_marks_failed_on_enqueue_error_and_retries():
+    async with TestSessionLocal() as db:
+        service = ReviewService(db)
+        payload = ReviewCreate(
+            repo_owner="acme",
+            repo_name="api",
+            pr_number=TEST_PR_NUMBER,
+            commit_sha="retry-sha",
+            installation_id=INSTALLATION_ID,
+            ruleset_id=None,
+        )
+        with (
+            patch.object(service.celery_app, "send_task", side_effect=RuntimeError("redis down")),
+            pytest.raises(RuntimeError, match="redis down"),
+        ):
+            await service.create_review(payload)
+
+        with patch.object(service.celery_app, "send_task") as mock_send:
+            retried = await service.create_review(payload)
+            assert retried.status.value == "pending"
+            assert mock_send.call_count == 1

@@ -10,6 +10,7 @@ from portfolio_shared.database import Base, engine
 from portfolio_shared.exceptions import register_exception_handlers
 from portfolio_shared.logging import get_logger, setup_logging
 from portfolio_shared.metrics import setup_metrics
+from portfolio_shared.redis import close_redis
 from portfolio_shared.tracing import setup_tracing
 from sqlalchemy import text
 
@@ -142,6 +143,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # Shutdown
     logger.info("application_shutting_down")
+    await close_redis()
     await engine.dispose()
     logger.info("application_shutdown_complete")
 

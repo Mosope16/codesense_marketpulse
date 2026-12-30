@@ -1,12 +1,18 @@
 # src/portfolio_shared/celery_app.py
 from celery import Celery
-from celery.schedules import crontab
 from portfolio_shared.config import settings
 
 
+def _normalize_redis_url(url: str) -> str:
+    if url.startswith("rediss://") and "ssl_cert_reqs=" not in url:
+        separator = "&" if "?" in url else "?"
+        return f"{url}{separator}ssl_cert_reqs=CERT_REQUIRED"
+    return url
+
+
 def create_celery_app(app_name: str = "portfolio") -> Celery:
-    broker_url = str(settings.celery_broker_url or settings.redis_url)
-    result_backend = str(settings.celery_result_backend or settings.redis_url)
+    broker_url = _normalize_redis_url(str(settings.celery_broker_url or settings.redis_url))
+    result_backend = _normalize_redis_url(str(settings.celery_result_backend or settings.redis_url))
 
     celery_app = Celery(
         app_name,
@@ -25,13 +31,6 @@ def create_celery_app(app_name: str = "portfolio") -> Celery:
         accept_content=["json"],
         timezone="UTC",
         enable_utc=True,
-        beat_schedule={
-            # Example scheduled tasks
-            # "example-periodic": {
-            #     "task": "portfolio_shared.tasks.example_task",
-            #     "schedule": crontab(minute="*/5"),
-            # },
-        },
     )
 
     return celery_app

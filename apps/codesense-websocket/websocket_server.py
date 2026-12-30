@@ -91,12 +91,6 @@ class WebSocketServer:
         return path_review_id, installation_id
 
     async def handle_connection(self, websocket):
-        # Handle health check
-        if websocket.request.path == "/health":
-            await websocket.send('{"status": "healthy"}')
-            await websocket.close()
-            return
-
         # Authenticate connection
         auth_result = await self._authenticate(websocket)
         if auth_result is None:
@@ -125,8 +119,8 @@ class WebSocketServer:
                         break
         finally:
             await pubsub.unsubscribe(channel)
-            await pubsub.close()
-            await redis_client.close()
+            await pubsub.aclose()
+            await redis_client.aclose()
             self.connections[review_id].discard(websocket)
             if not self.connections[review_id]:
                 del self.connections[review_id]

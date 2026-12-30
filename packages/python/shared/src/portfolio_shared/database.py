@@ -1,8 +1,23 @@
 # src/portfolio_shared/database.py
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import NullPool
 from portfolio_shared.config import settings
+
+
+def _normalize_database_url(url: str) -> str:
+    parsed = urlparse(url)
+    scheme = parsed.scheme
+    if scheme in {"postgres", "postgresql"}:
+        scheme = "postgresql+asyncpg"
+    query = [
+        ("ssl" if key == "sslmode" else key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if key != "channel_binding"
+    ]
+    return urlunparse(parsed._replace(scheme=scheme, query=urlencode(query)))
 
 
 class Base(DeclarativeBase):
@@ -10,7 +25,7 @@ class Base(DeclarativeBase):
 
 
 engine = create_async_engine(
-    str(settings.database_url),
+    _normalize_database_url(str(settings.database_url)),
     echo=settings.environment == "development",
     poolclass=NullPool if settings.environment == "test" else None,
     pool_pre_ping=True,

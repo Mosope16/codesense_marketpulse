@@ -2,7 +2,7 @@
 """Review service - business logic for reviews and comments."""
 import json
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from portfolio_shared.celery_app import create_celery_app
@@ -29,6 +29,8 @@ from app.review.models import (
 )
 
 logger = get_logger(__name__)
+_github_service = GitHubService()
+_celery_app = create_celery_app("codesense-api-gateway")
 
 
 class ReviewService:
@@ -36,8 +38,8 @@ class ReviewService:
 
     def __init__(self, db: AsyncSession):
         self.db = db
-        self.github_service = GitHubService()
-        self.celery_app = create_celery_app("codesense-api-gateway")
+        self.github_service = _github_service
+        self.celery_app = _celery_app
 
     async def create_review(self, review_data: ReviewCreate) -> ReviewResponse:
         """Create a new code review."""
@@ -52,6 +54,12 @@ class ReviewService:
         existing = result.scalar_one_or_none()
 
         if existing:
+            if existing.status == ReviewStatus.FAILED:
+                existing.status = ReviewStatus.PENDING
+                existing.updated_at = datetime.now(UTC)
+                await self.db.commit()
+                await self.db.refresh(existing)
+                self._enqueue_review(existing, review_data)
             return ReviewResponse.model_validate(existing)
 
         review = Review(
@@ -74,6 +82,17 @@ class ReviewService:
             raise
         await self.db.refresh(review)
 
+        try:
+            self._enqueue_review(review, review_data)
+        except Exception:
+            review.status = ReviewStatus.FAILED
+            review.updated_at = datetime.now(UTC)
+            await self.db.commit()
+            raise
+
+        return ReviewResponse.model_validate(review)
+
+    def _enqueue_review(self, review: Review, review_data: ReviewCreate) -> None:
         # Trigger async review task (Celery) matching worker ReviewJob shape
         self.celery_app.send_task(
             "worker_review.tasks.review_pull_request",
@@ -91,8 +110,6 @@ class ReviewService:
             kwargs={},
         )
 
-        return ReviewResponse.model_validate(review)
-
     async def get_review(
         self, review_id: str, installation_id: int | None = None
     ) -> ReviewResponse | None:
@@ -100,19 +117,6 @@ class ReviewService:
         stmt = select(Review).where(Review.id == review_id)
         if installation_id is not None:
             stmt = stmt.where(Review.installation_id == installation_id)
-        result = await self.db.execute(stmt)
-        review = result.scalar_one_or_none()
-
-        if not review:
-            return None
-
-        return ReviewResponse.model_validate(review)
-
-    async def get_review_with_comments(self, review_id: str) -> ReviewResponse | None:
-        """Get a review with all comments."""
-        stmt = select(Review).options(
-            selectinload(Review.comments).selectinload(ReviewComment.replies)
-        ).where(Review.id == review_id)
         result = await self.db.execute(stmt)
         review = result.scalar_one_or_none()
 
@@ -156,27 +160,6 @@ class ReviewService:
         result = await self.db.execute(stmt)
         reviews = result.scalars().all()
         return [ReviewResponse.model_validate(r) for r in reviews]
-
-    async def update_review_status(
-        self, review_id: str, status: ReviewStatus, completed: bool = False
-    ) -> ReviewResponse | None:
-        """Update review status."""
-        stmt = select(Review).where(Review.id == review_id)
-        result = await self.db.execute(stmt)
-        review = result.scalar_one_or_none()
-
-        if not review:
-            return None
-
-        review.status = status
-        if completed:
-            review.completed_at = datetime.now(UTC)
-        review.updated_at = datetime.now(UTC)
-
-        await self.db.commit()
-        await self.db.refresh(review)
-
-        return ReviewResponse.model_validate(review)
 
     async def get_comments(
         self, review_id: str, installation_id: int | None = None
@@ -299,15 +282,26 @@ class ReviewService:
         self, review_id: str, comment_id: str, installation_id: int
     ) -> CommentResponse | None:
         """Post a comment to GitHub PR."""
-        stmt = select(ReviewComment).where(ReviewComment.id == comment_id)
+        stmt = (
+            select(ReviewComment)
+            .join(Review, ReviewComment.review_id == Review.id)
+            .where(
+                ReviewComment.id == comment_id,
+                ReviewComment.review_id == review_id,
+                Review.installation_id == installation_id,
+            )
+        )
         result = await self.db.execute(stmt)
         comment = result.scalar_one_or_none()
 
         if not comment:
             return None
 
-        # Get review details
-        review_stmt = select(Review).where(Review.id == review_id)
+        # Get review details scoped to installation
+        review_stmt = select(Review).where(
+            Review.id == review_id,
+            Review.installation_id == installation_id,
+        )
         review_result = await self.db.execute(review_stmt)
         review = review_result.scalar_one_or_none()
 
@@ -448,12 +442,16 @@ class ReviewService:
         await self.db.commit()
         return True
 
-    async def get_analytics(self, installation_id: int) -> dict[str, Any]:
-        """Compute review analytics from persisted reviews and comments."""
+    async def get_analytics(self, installation_id: int, days_window: int = 90) -> dict[str, Any]:
+        """Compute review analytics from recent persisted reviews and comments."""
+        cutoff = datetime.now(UTC) - timedelta(days=days_window)
         reviews = (
             await self.db.execute(
                 select(Review)
-                .where(Review.installation_id == installation_id)
+                .where(
+                    Review.installation_id == installation_id,
+                    Review.created_at >= cutoff,
+                )
                 .order_by(Review.created_at.asc())
             )
         ).scalars().all()
