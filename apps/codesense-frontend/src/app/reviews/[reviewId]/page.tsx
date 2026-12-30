@@ -14,6 +14,7 @@ import {
 import {
   getReview,
   getReviewComments,
+  getReviewDiff,
   getReviewWebSocketToken,
   type ReviewCommentRecord,
   type ReviewRecord,
@@ -23,7 +24,7 @@ import {
 type ReviewState =
   | { status: 'loading' }
   | { status: 'error'; message: string; notFound: boolean }
-  | { status: 'ready'; review: ReviewRecord; comments: ReviewCommentRecord[] };
+  | { status: 'ready'; review: ReviewRecord; comments: ReviewCommentRecord[]; diff: string | null };
 
 type ConnectionState = 'unavailable' | 'connecting' | 'live' | 'reconnecting';
 
@@ -226,9 +227,13 @@ export default function ReviewDetailsPage() {
     if (!reviewId) return;
     let active = true;
     setState({ status: 'loading' });
-    Promise.all([getReview(reviewId), getReviewComments(reviewId)]).then(
-      ([review, comments]) => {
-        if (active) setState({ status: 'ready', review, comments });
+    Promise.all([
+      getReview(reviewId),
+      getReviewComments(reviewId),
+      getReviewDiff(reviewId).catch(() => null),
+    ]).then(
+      ([review, comments, diff]) => {
+        if (active) setState({ status: 'ready', review, comments, diff });
       },
       (error: unknown) => {
         if (active) {
@@ -254,7 +259,12 @@ export default function ReviewDetailsPage() {
       if (status === 'completed' && reviewId) {
         Promise.all([getReview(reviewId), getReviewComments(reviewId)]).then(
           ([review, comments]) => {
-            setState({ status: 'ready', review, comments });
+            setState((current) => ({
+              status: 'ready',
+              review,
+              comments,
+              diff: current.status === 'ready' ? current.diff : null,
+            }));
           },
           () => {
             // Keep current state if refresh fails; status badge is already updated.
@@ -291,7 +301,7 @@ export default function ReviewDetailsPage() {
     );
   }
 
-  const { review, comments } = state;
+  const { review, comments, diff } = state;
   const status = reviewStatus[review.status];
   const pullRequestUrl = `https://github.com/${encodeURIComponent(review.repo_owner)}/${encodeURIComponent(review.repo_name)}/pull/${review.pr_number}`;
 
@@ -356,25 +366,43 @@ export default function ReviewDetailsPage() {
               </div>
               <span className="font-mono text-[10px] text-[#9a9a9a]">#{review.pr_number}</span>
             </div>
-            <div className="flex min-h-[420px] flex-col items-center justify-center px-6 py-12 text-center">
-              <CircleDot className="h-6 w-6 text-white/40" aria-hidden="true" />
-              <h3 className="mt-4 text-sm font-medium text-white">
-                Diff data is not exposed by the review API
-              </h3>
-              <p className="mt-2 max-w-md text-xs leading-6 text-[#9a9a9a]">
-                The live review record includes its repository, pull request, commit, and status.
-                File diffs are not part of the current review response.
-              </p>
-              <a
-                href={pullRequestUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-white/80 hover:text-white"
-              >
-                Inspect the diff on GitHub{' '}
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            </div>
+            {diff ? (
+              <div className="max-h-[720px] overflow-auto bg-[#050505] py-2 font-mono text-[11.5px] leading-6">
+                {diff.split('\n').map((line, idx) => {
+                  const tone = line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ')
+                    ? 'text-white/50 bg-white/[0.03]'
+                    : line.startsWith('@@')
+                      ? 'text-sky-300 bg-sky-500/10'
+                      : line.startsWith('+')
+                        ? 'text-emerald-200 bg-emerald-500/10'
+                        : line.startsWith('-')
+                          ? 'text-rose-200 bg-rose-500/10'
+                          : 'text-white/80';
+                  return (
+                    <div key={idx} className={`whitespace-pre px-4 ${tone}`}>
+                      {line || ' '}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex min-h-[420px] flex-col items-center justify-center px-6 py-12 text-center">
+                <CircleDot className="h-6 w-6 text-white/40" aria-hidden="true" />
+                <h3 className="mt-4 text-sm font-medium text-white">Diff could not be loaded</h3>
+                <p className="mt-2 max-w-md text-xs leading-6 text-[#9a9a9a]">
+                  Inspect the pull request diff directly on GitHub if it is unavailable.
+                </p>
+                <a
+                  href={pullRequestUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-white/80 hover:text-white"
+                >
+                  Inspect the diff on GitHub{' '}
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            )}
           </section>
 
           <aside className="aw-surface overflow-hidden" aria-label="Review comments">

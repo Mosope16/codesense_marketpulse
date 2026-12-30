@@ -10,7 +10,17 @@ import {
   Layers3,
   ShieldAlert,
 } from 'lucide-react';
-import { getGitHubRepositories } from '@/lib/githubApi';
+import {
+  getGitHubPullRequests,
+  getGitHubRepositories,
+  type GitHubPullRequest,
+} from '@/lib/githubApi';
+import {
+  getReviewAnalytics,
+  listReviews,
+  type ReviewAnalyticsResponse,
+  type ReviewRecord,
+} from '@/lib/reviewApi';
 import type { Repository } from '@/types/repository';
 
 type RepositoryState =
@@ -18,25 +28,30 @@ type RepositoryState =
   | { status: 'error'; message: string }
   | { status: 'ready'; repositories: Repository[]; hasInstallation: boolean };
 
-const statCards = [
-  { label: 'Connected repositories', icon: Layers3, value: 'repositories' },
-  { label: 'Reviews', icon: GitPullRequest, value: '—' },
-  { label: 'Findings', icon: ShieldAlert, value: '—' },
-  { label: 'Review duration', icon: Clock3, value: '—' },
-] as const;
+function formatDuration(seconds: number): string {
+  if (seconds <= 0) return '—';
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
+  return `${(seconds / 3600).toFixed(1)}h`;
+}
 
 export default function OverviewDashboard() {
   const [repositoryState, setRepositoryState] = useState<RepositoryState>({ status: 'loading' });
+  const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [pullRequests, setPullRequests] = useState<GitHubPullRequest[]>([]);
+  const [analytics, setAnalytics] = useState<ReviewAnalyticsResponse | null>(null);
 
   useEffect(() => {
     let active = true;
     getGitHubRepositories().then(
       ({ repositories, installation_id }) => {
-        if (active) setRepositoryState({
-          status: 'ready',
-          repositories,
-          hasInstallation: installation_id !== null,
-        });
+        if (active) {
+          setRepositoryState({
+            status: 'ready',
+            repositories,
+            hasInstallation: installation_id !== null,
+          });
+        }
       },
       (error: unknown) => {
         if (active) {
@@ -47,6 +62,24 @@ export default function OverviewDashboard() {
         }
       },
     );
+    listReviews().then(
+      (items) => {
+        if (active) setReviews(items);
+      },
+      () => {},
+    );
+    getGitHubPullRequests().then(
+      ({ pull_requests }) => {
+        if (active) setPullRequests(pull_requests);
+      },
+      () => {},
+    );
+    getReviewAnalytics().then(
+      (data) => {
+        if (active) setAnalytics(data);
+      },
+      () => {},
+    );
     return () => {
       active = false;
     };
@@ -55,6 +88,39 @@ export default function OverviewDashboard() {
   const repositoryCount = repositoryState.status === 'ready'
     ? repositoryState.repositories.length.toString()
     : repositoryState.status === 'loading' ? '…' : '—';
+
+  const summaryCards = [
+    {
+      label: 'Connected repositories',
+      icon: Layers3,
+      value: repositoryCount,
+      sub: repositoryState.status === 'error'
+        ? 'Unable to load from GitHub'
+        : repositoryState.status === 'ready' && !repositoryState.hasInstallation
+          ? 'Install the GitHub App to connect repositories'
+          : 'From GitHub installation',
+    },
+    {
+      label: 'Reviews',
+      icon: GitPullRequest,
+      value: analytics ? analytics.summary.totalReviews.toString() : reviews.length.toString(),
+      sub: 'Persisted in CodeSense',
+    },
+    {
+      label: 'Findings',
+      icon: ShieldAlert,
+      value: analytics ? analytics.summary.totalFindings.toString() : '—',
+      sub: 'AI comments recorded',
+    },
+    {
+      label: 'Avg. duration',
+      icon: Clock3,
+      value: analytics ? formatDuration(analytics.summary.avgDurationSeconds) : '—',
+      sub: 'Start to completion',
+    },
+  ];
+
+  const severityBreakdown = analytics?.severityBreakdown ?? [];
 
   return (
     <div className="min-h-full bg-black px-5 pb-12 pt-8 text-white md:px-8">
@@ -71,7 +137,7 @@ export default function OverviewDashboard() {
               </em>
             </h1>
             <p className="mt-2 text-sm text-[#9a9a9a]">
-              Live repository connections, with review metrics shown only when the API provides them.
+              Live repository connections, review history, and AI findings from your workspace.
             </p>
           </div>
           <Link href="/install" className="aw-btn-solid h-10 px-4 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
@@ -82,23 +148,15 @@ export default function OverviewDashboard() {
         </header>
 
         <section aria-label="Workspace statistics" className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {statCards.map(({ label, icon: Icon, value }) => (
+          {summaryCards.map(({ label, icon: Icon, value, sub }) => (
             <article key={label} className="aw-surface p-5 transition-colors hover:border-white/20">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs text-[#9a9a9a]">{label}</p>
                   <p className="mt-3 font-mono text-3xl font-normal tracking-[-0.05em] text-white tabular-nums">
-                    {value === 'repositories' ? repositoryCount : value}
+                    {value}
                   </p>
-                  <p className="mt-1.5 text-[11px] text-white/45">
-                    {value === 'repositories'
-                      ? repositoryState.status === 'error'
-                        ? 'Unable to load from GitHub'
-                        : repositoryState.status === 'ready' && !repositoryState.hasInstallation
-                          ? 'Install the GitHub App to connect repositories'
-                          : 'From GitHub installation'
-                      : 'Not available from the current API'}
-                  </p>
+                  <p className="mt-1.5 text-[11px] text-white/45">{sub}</p>
                 </div>
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/75">
                   <Icon className="h-4 w-4" aria-hidden="true" />
@@ -112,18 +170,43 @@ export default function OverviewDashboard() {
           <section className="aw-surface min-w-0 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
               <div>
-                <h2 className="text-sm font-medium text-white">Review activity</h2>
-                <p className="mt-0.5 text-xs text-[#9a9a9a]">Review history and trend data are not exposed by the gateway yet.</p>
+                <h2 className="text-sm font-medium text-white">Recent reviews</h2>
+                <p className="mt-0.5 text-xs text-[#9a9a9a]">Latest runs recorded by the gateway.</p>
               </div>
-              <Link href="/analytics" className="text-xs font-medium text-white/75 transition-colors hover:text-white">
-                Analytics details →
+              <Link href="/reviews" className="text-xs font-medium text-white/75 transition-colors hover:text-white">
+                View all →
               </Link>
             </div>
-            <div className="flex min-h-[260px] items-center justify-center px-6 text-center">
-              <p className="max-w-sm text-xs leading-6 text-[#9a9a9a]">
-                No activity chart is shown until CodeSense can load real review history. This avoids presenting sample metrics as workspace data.
-              </p>
-            </div>
+            {reviews.length === 0 ? (
+              <div className="flex min-h-[240px] items-center justify-center px-6 text-center">
+                <p className="max-w-sm text-xs leading-6 text-[#9a9a9a]">
+                  No reviews recorded yet. Open a pull request and click Run review to start.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-white/[0.07] px-5">
+                {reviews.slice(0, 6).map((review) => (
+                  <li key={review.id}>
+                    <Link
+                      href={`/reviews/${encodeURIComponent(review.id)}`}
+                      className="flex items-center justify-between gap-3 py-3.5 transition-colors hover:bg-white/[0.02]"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-mono text-xs text-white/90">
+                          {review.repo_owner}/{review.repo_name}#{review.pr_number}
+                        </span>
+                        <span className="mt-0.5 block font-mono text-[11px] text-[#9a9a9a]">
+                          {review.commit_sha.slice(0, 12)} · {new Date(review.created_at).toLocaleString()}
+                        </span>
+                      </span>
+                      <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium ${review.status === 'completed' ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300' : review.status === 'failed' ? 'border-rose-400/25 bg-rose-500/10 text-rose-300' : 'border-white/15 text-white/75'}`}>
+                        {review.status}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           <section className="aw-surface overflow-hidden">
@@ -183,24 +266,58 @@ export default function OverviewDashboard() {
 
         <div className="mt-4 grid gap-4 xl:grid-cols-2">
           <section className="aw-surface overflow-hidden">
-            <div className="border-b border-white/[0.08] px-5 py-4">
-              <h2 className="text-sm font-medium text-white">Pull requests</h2>
-              <p className="mt-0.5 text-xs text-[#9a9a9a]">The current gateway does not provide a pull-request listing endpoint.</p>
-            </div>
-            <div className="flex min-h-28 items-center justify-between gap-4 px-5 py-4">
-              <p className="text-xs leading-5 text-[#9a9a9a]">Pull requests received by webhooks can be reviewed, but a live queue is not available yet.</p>
+            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+              <div>
+                <h2 className="text-sm font-medium text-white">Open pull requests</h2>
+                <p className="mt-0.5 text-xs text-[#9a9a9a]">Synced from your enabled GitHub repositories.</p>
+              </div>
               <Link href="/pull-requests" className="shrink-0 text-xs font-medium text-white/80 hover:text-white">
                 View queue →
               </Link>
             </div>
+            {pullRequests.length === 0 ? (
+              <div className="flex min-h-28 items-center px-5 py-4 text-xs text-[#9a9a9a]">
+                No open pull requests found.
+              </div>
+            ) : (
+              <ul className="divide-y divide-white/[0.07] px-5">
+                {pullRequests.slice(0, 4).map((pr) => (
+                  <li key={pr.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-white">{pr.title}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-[#9a9a9a]">
+                        {pr.repoOwner}/{pr.repoName}#{pr.number} · {pr.author}
+                      </p>
+                    </div>
+                    <Link href="/pull-requests" className="shrink-0 text-xs text-white/70 hover:text-white">
+                      Open →
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
           <section className="aw-surface overflow-hidden">
-            <div className="border-b border-white/[0.08] px-5 py-4">
-              <h2 className="text-sm font-medium text-white">AI findings</h2>
-              <p className="mt-0.5 text-xs text-[#9a9a9a]">Finding summaries are not available without a review feed.</p>
+            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+              <div>
+                <h2 className="text-sm font-medium text-white">AI findings by severity</h2>
+                <p className="mt-0.5 text-xs text-[#9a9a9a]">Totals across persisted review comments.</p>
+              </div>
+              <Link href="/analytics" className="shrink-0 text-xs font-medium text-white/80 hover:text-white">
+                Analytics →
+              </Link>
             </div>
-            <div className="flex min-h-28 items-center px-5 py-4">
-              <p className="text-xs leading-5 text-[#9a9a9a]">Open an individual review to see comments returned by the review API.</p>
+            <div className="grid grid-cols-3 gap-3 p-5">
+              {(severityBreakdown.length ? severityBreakdown : [
+                { severity: 'error', count: 0 },
+                { severity: 'warning', count: 0 },
+                { severity: 'info', count: 0 },
+              ]).map((item) => (
+                <div key={item.severity} className="rounded-xl border border-white/[0.08] bg-[#050505] px-4 py-3">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9a9a9a]">{item.severity}</p>
+                  <p className="mt-1 font-mono text-2xl text-white tabular-nums">{item.count}</p>
+                </div>
+              ))}
             </div>
           </section>
         </div>

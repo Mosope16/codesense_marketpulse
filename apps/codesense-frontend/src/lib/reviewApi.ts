@@ -50,6 +50,33 @@ export type CreateReviewRuleSet = {
   rules: Record<string, unknown>;
 };
 
+export type UpdateReviewRuleSet = {
+  name?: string;
+  description?: string;
+  rules?: Record<string, unknown>;
+  is_default?: boolean;
+};
+
+export type ReviewAnalyticsResponse = {
+  cycleTime: { date: string; hours: number }[];
+  defectDetection: { date: string; detected: number; total: number }[];
+  aiAccuracy: { date: string; accuracy: number }[];
+  reviewVolume: { date: string; reviews: number }[];
+  severityBreakdown: { severity: string; count: number }[];
+  summary: {
+    totalReviews: number;
+    totalFindings: number;
+    avgDurationSeconds: number;
+  };
+};
+
+export type WorkspacePreferences = {
+  auto_review_drafts: boolean;
+  min_severity: 'info' | 'warning' | 'error';
+  notify_on_complete: boolean;
+  notify_on_failure: boolean;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -207,4 +234,71 @@ export async function createReviewRuleSet(input: CreateReviewRuleSet): Promise<R
   });
   if (!isReviewRuleSet(result)) throw new Error('Review API returned an invalid ruleset response.');
   return result;
+}
+
+export async function updateReviewRuleSet(
+  rulesetId: string,
+  input: UpdateReviewRuleSet,
+): Promise<ReviewRuleSet> {
+  const result = await request(`/reviews/rulesets/${encodeURIComponent(rulesetId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  if (!isReviewRuleSet(result)) throw new Error('Review API returned an invalid ruleset response.');
+  return result;
+}
+
+export async function deleteReviewRuleSet(rulesetId: string): Promise<void> {
+  const response = await fetch(
+    `${API_BASE_URL}${REVIEW_API_PATH}/reviews/rulesets/${encodeURIComponent(rulesetId)}`,
+    { method: 'DELETE', credentials: 'include' },
+  );
+  if (!response.ok) {
+    throw new Error(`Could not delete ruleset (${response.status}).`);
+  }
+}
+
+export async function getReviewDiff(reviewId: string): Promise<string> {
+  const result = await request(`/reviews/${encodeURIComponent(reviewId)}/diff`);
+  if (!isRecord(result) || typeof result.diff !== 'string') {
+    throw new Error('Review API returned an invalid diff response.');
+  }
+  return result.diff;
+}
+
+export async function getReviewAnalytics(): Promise<ReviewAnalyticsResponse> {
+  const result = await request('/reviews/analytics');
+  if (!isRecord(result) || !isRecord(result.summary)) {
+    throw new Error('Review API returned an invalid analytics response.');
+  }
+  return result as ReviewAnalyticsResponse;
+}
+
+export async function getWorkspaceSettings(): Promise<WorkspacePreferences> {
+  const result = await request('/settings');
+  if (
+    !isRecord(result)
+    || typeof result.auto_review_drafts !== 'boolean'
+    || (result.min_severity !== 'info' && result.min_severity !== 'warning' && result.min_severity !== 'error')
+    || typeof result.notify_on_complete !== 'boolean'
+    || typeof result.notify_on_failure !== 'boolean'
+  ) {
+    throw new Error('Review API returned invalid settings.');
+  }
+  return {
+    auto_review_drafts: result.auto_review_drafts,
+    min_severity: result.min_severity,
+    notify_on_complete: result.notify_on_complete,
+    notify_on_failure: result.notify_on_failure,
+  };
+}
+
+export async function saveWorkspaceSettings(
+  input: WorkspacePreferences,
+): Promise<WorkspacePreferences> {
+  const result = await request('/settings', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+  return result as WorkspacePreferences;
 }

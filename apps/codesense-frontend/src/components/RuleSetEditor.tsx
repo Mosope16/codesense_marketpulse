@@ -1,8 +1,14 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { Plus, RefreshCw, Save } from 'lucide-react';
-import { createReviewRuleSet, getReviewRuleSets, type ReviewRuleSet } from '@/lib/reviewApi';
+import { Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import {
+  createReviewRuleSet,
+  deleteReviewRuleSet,
+  getReviewRuleSets,
+  updateReviewRuleSet,
+  type ReviewRuleSet,
+} from '@/lib/reviewApi';
 
 export default function RuleSetEditor() {
   const [rulesets, setRulesets] = useState([] as ReviewRuleSet[]);
@@ -11,9 +17,52 @@ export default function RuleSetEditor() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [rulesJson, setRulesJson] = useState('{\n  \n}');
+
+  const startEdit = (ruleset: ReviewRuleSet) => {
+    setIsCreating(true);
+    setEditingId(ruleset.id);
+    setName(ruleset.name);
+    setDescription(ruleset.description ?? '');
+    setRulesJson(JSON.stringify(ruleset.rules, null, 2));
+    setError('');
+    setFeedback('');
+  };
+
+  const resetForm = () => {
+    setIsCreating(false);
+    setEditingId(null);
+    setName('');
+    setDescription('');
+    setRulesJson('{\n  \n}');
+  };
+
+  const handleSetDefault = async (rulesetId: string) => {
+    setError('');
+    setFeedback('');
+    try {
+      await updateReviewRuleSet(rulesetId, { is_default: true });
+      await loadRulesets();
+      setFeedback('Default ruleset updated.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update default ruleset.');
+    }
+  };
+
+  const handleDelete = async (rulesetId: string) => {
+    setError('');
+    setFeedback('');
+    try {
+      await deleteReviewRuleSet(rulesetId);
+      setRulesets((current) => current.filter((item) => item.id !== rulesetId));
+      setFeedback('Ruleset deleted.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete ruleset.');
+    }
+  };
 
   const loadRulesets = useCallback(async () => {
     setIsLoading(true);
@@ -50,17 +99,25 @@ export default function RuleSetEditor() {
 
     setIsSaving(true);
     try {
-      const saved = await createReviewRuleSet({
-        name: name.trim(),
-        description: description.trim() || undefined,
-        rules: rules as Record<string, unknown>,
-      });
-      setRulesets((current) => [saved, ...current]);
-      setName('');
-      setDescription('');
-      setRulesJson('{\n  \n}');
-      setIsCreating(false);
-      setFeedback('Ruleset created and saved to the gateway.');
+      if (editingId) {
+        const updated = await updateReviewRuleSet(editingId, {
+          name: name.trim(),
+          description: description.trim() || undefined,
+          rules: rules as Record<string, unknown>,
+        });
+        setRulesets((current) => current.map((item) => (item.id === editingId ? updated : item)));
+        resetForm();
+        setFeedback('Ruleset updated.');
+      } else {
+        const saved = await createReviewRuleSet({
+          name: name.trim(),
+          description: description.trim() || undefined,
+          rules: rules as Record<string, unknown>,
+        });
+        setRulesets((current) => [saved, ...current]);
+        resetForm();
+        setFeedback('Ruleset created and saved to the gateway.');
+      }
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save this ruleset.');
     } finally {
@@ -88,7 +145,7 @@ export default function RuleSetEditor() {
             <button type="button" onClick={() => void loadRulesets()} disabled={isLoading} className="aw-btn-ghost h-9 px-3.5 text-xs disabled:cursor-wait disabled:opacity-50">
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Refresh
             </button>
-            <button type="button" onClick={() => { setIsCreating((value) => !value); setError(''); setFeedback(''); }} className="aw-btn-solid h-9 px-3.5 text-xs">
+            <button type="button" onClick={() => { if (isCreating) resetForm(); else { setIsCreating(true); setEditingId(null); } setError(''); setFeedback(''); }} className="aw-btn-solid h-9 px-3.5 text-xs">
               <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Create ruleset
             </button>
           </div>
@@ -111,8 +168,8 @@ export default function RuleSetEditor() {
         {isCreating && (
           <form onSubmit={createRuleset} className="aw-surface mb-5 space-y-4 p-5 md:p-6">
             <div>
-              <h2 className="text-sm font-medium text-white">New ruleset</h2>
-              <p className="mt-1 text-xs text-[#9a9a9a]">The gateway accepts a JSON rules object. Editing and deletion are not yet exposed by its API.</p>
+              <h2 className="text-sm font-medium text-white">{editingId ? 'Edit ruleset' : 'New ruleset'}</h2>
+              <p className="mt-1 text-xs text-[#9a9a9a]">Configure a JSON rules object stored in the gateway.</p>
             </div>
             <label className="block text-xs text-white/80">
               Name
@@ -127,7 +184,7 @@ export default function RuleSetEditor() {
               <textarea required value={rulesJson} onChange={(event) => setRulesJson(event.target.value)} rows={8} spellCheck={false} className="mt-1.5 w-full resize-y rounded-lg border border-white/[0.12] bg-[#050505] p-3 font-mono text-xs leading-5 text-white outline-none focus:border-white/35" />
             </label>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setIsCreating(false)} className="aw-btn-ghost h-9 px-3.5 text-xs">Cancel</button>
+              <button type="button" onClick={resetForm} className="aw-btn-ghost h-9 px-3.5 text-xs">Cancel</button>
               <button type="submit" disabled={isSaving || !name.trim()} className="aw-btn-solid h-9 px-3.5 text-xs disabled:cursor-not-allowed disabled:opacity-50">
                 <Save className="h-3.5 w-3.5" aria-hidden="true" /> {isSaving ? 'Saving…' : 'Save ruleset'}
               </button>
@@ -159,7 +216,20 @@ export default function RuleSetEditor() {
                       </div>
                       <p className="mt-1 text-xs text-[#9a9a9a]">{ruleset.description || 'No description'}</p>
                     </div>
-                    <span className="font-mono text-[10.5px] text-white/45">{Object.keys(ruleset.rules).length} top-level rule entries</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[10.5px] text-white/45">{Object.keys(ruleset.rules).length} top-level rule entries</span>
+                      {!ruleset.is_default && (
+                        <button type="button" onClick={() => void handleSetDefault(ruleset.id)} className="aw-btn-ghost h-7 px-2.5 text-[11px]">
+                          Set default
+                        </button>
+                      )}
+                      <button type="button" onClick={() => startEdit(ruleset)} className="aw-btn-ghost h-7 px-2.5 text-[11px]">
+                        <Pencil className="h-3 w-3" aria-hidden="true" /> Edit
+                      </button>
+                      <button type="button" onClick={() => void handleDelete(ruleset.id)} className="aw-btn-ghost h-7 px-2.5 text-[11px] text-rose-300 hover:text-rose-200">
+                        <Trash2 className="h-3 w-3" aria-hidden="true" /> Delete
+                      </button>
+                    </div>
                   </div>
                   <details className="mt-3">
                     <summary className="w-fit cursor-pointer text-xs font-medium text-white/75 hover:text-white">View stored configuration</summary>

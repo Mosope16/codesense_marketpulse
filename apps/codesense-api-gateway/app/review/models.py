@@ -217,6 +217,26 @@ class RuleSetCreate(BaseModel):
     rules: dict[str, Any] = Field(..., description="Rules configuration")
 
 
+class RuleSetUpdate(BaseModel):
+    """Schema for updating a ruleset."""
+    name: str | None = Field(None, description="Ruleset name")
+    description: str | None = Field(None, description="Ruleset description")
+    rules: dict[str, Any] | None = Field(None, description="Rules configuration")
+    is_default: bool | None = Field(None, description="Mark as default ruleset")
+
+
+class WorkspacePreferences(BaseModel):
+    """Per-installation review and notification preferences."""
+    auto_review_drafts: bool = Field(default=False, description="Review draft pull requests")
+    min_severity: str = Field(
+        default="info",
+        pattern="^(info|warning|error)$",
+        description="Minimum finding severity to surface",
+    )
+    notify_on_complete: bool = Field(default=True, description="Notify when a review finishes")
+    notify_on_failure: bool = Field(default=True, description="Notify when a review fails")
+
+
 class RuleSetResponse(BaseModel):
     """Schema for ruleset response."""
     model_config = ConfigDict(from_attributes=True)

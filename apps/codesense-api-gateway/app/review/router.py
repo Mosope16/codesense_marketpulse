@@ -1,12 +1,15 @@
 # apps/codesense-api-gateway/app/review/router.py
 """Review API router - REST endpoints for code reviews."""
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from jose import jwt
 from portfolio_shared.config import settings
 from portfolio_shared.database import get_db
+from portfolio_shared.redis import get_redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.github.router import get_github_session
@@ -18,6 +21,8 @@ from app.review.models import (
     ReviewResponse,
     RuleSetCreate,
     RuleSetResponse,
+    RuleSetUpdate,
+    WorkspacePreferences,
 )
 from app.review.service import ReviewService
 
@@ -149,6 +154,101 @@ async def get_ruleset(
     return ruleset
 
 
+@router.patch(
+    "/reviews/rulesets/{ruleset_id}",
+    response_model=RuleSetResponse,
+    summary="Update a ruleset",
+)
+async def update_ruleset(
+    ruleset_id: str,
+    ruleset_data: RuleSetUpdate,
+    service: ReviewService = ReviewServiceDep,
+    session: dict[str, Any] = SessionDep,
+) -> RuleSetResponse:
+    """Update a review ruleset."""
+    installation_id = _require_installation_id(session)
+    ruleset = await service.update_ruleset(
+        ruleset_id, ruleset_data, installation_id=installation_id
+    )
+    if not ruleset:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ruleset not found",
+        )
+    return ruleset
+
+
+@router.delete(
+    "/reviews/rulesets/{ruleset_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a ruleset",
+)
+async def delete_ruleset(
+    ruleset_id: str,
+    service: ReviewService = ReviewServiceDep,
+    session: dict[str, Any] = SessionDep,
+) -> None:
+    """Delete a review ruleset."""
+    installation_id = _require_installation_id(session)
+    deleted = await service.delete_ruleset(ruleset_id, installation_id=installation_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ruleset not found",
+        )
+
+
+@router.get(
+    "/reviews/analytics",
+    summary="Get review analytics for the current installation",
+)
+async def get_review_analytics(
+    service: ReviewService = ReviewServiceDep,
+    session: dict[str, Any] = SessionDep,
+) -> dict[str, Any]:
+    """Return aggregated review analytics for the authenticated installation."""
+    installation_id = _require_installation_id(session)
+    return await service.get_analytics(installation_id=installation_id)
+
+
+def _preferences_key(installation_id: int) -> str:
+    return f"codesense:github:installation:{installation_id}:preferences"
+
+
+@router.get(
+    "/settings",
+    response_model=WorkspacePreferences,
+    summary="Get workspace review and notification preferences",
+)
+async def get_workspace_settings(
+    session: dict[str, Any] = SessionDep,
+) -> WorkspacePreferences:
+    """Return persisted preferences for the current GitHub App installation."""
+    installation_id = _require_installation_id(session)
+    raw = await get_redis().get(_preferences_key(installation_id))
+    if not raw:
+        return WorkspacePreferences()
+    return WorkspacePreferences.model_validate(json.loads(raw))
+
+
+@router.put(
+    "/settings",
+    response_model=WorkspacePreferences,
+    summary="Update workspace review and notification preferences",
+)
+async def update_workspace_settings(
+    preferences: WorkspacePreferences,
+    session: dict[str, Any] = SessionDep,
+) -> WorkspacePreferences:
+    """Save preferences for the current GitHub App installation."""
+    installation_id = _require_installation_id(session)
+    await get_redis().set(
+        _preferences_key(installation_id),
+        preferences.model_dump_json(),
+    )
+    return preferences
+
+
 @router.get(
     "/reviews",
     response_model=list[ReviewResponse],
@@ -230,6 +330,38 @@ async def get_review_ws_token(
         algorithm=settings.jwt_algorithm,
     )
     return {"token": token}
+
+
+@router.get(
+    "/reviews/{review_id}/diff",
+    summary="Get the unified diff for a review's pull request",
+)
+async def get_review_diff(
+    review_id: str,
+    service: ReviewService = ReviewServiceDep,
+    session: dict[str, Any] = SessionDep,
+) -> dict[str, str]:
+    """Fetch the pull request diff from GitHub for a review."""
+    installation_id = _require_installation_id(session)
+    review = await service.get_review(review_id, installation_id=installation_id)
+    if not review:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Review not found",
+        )
+    try:
+        diff_text = await service.github_service.get_pull_request_diff(
+            installation_id=installation_id,
+            repo_owner=review.repo_owner,
+            repo_name=review.repo_name,
+            pr_number=review.pr_number,
+        )
+    except httpx.HTTPError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not load pull request diff from GitHub",
+        ) from error
+    return {"diff": diff_text}
 
 
 @router.get(

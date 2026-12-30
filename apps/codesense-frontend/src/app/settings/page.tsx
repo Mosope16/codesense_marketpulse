@@ -1,11 +1,56 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bell, Bot, ChevronRight, Github, SlidersHorizontal, UserRound } from 'lucide-react';
+import { Bell, Bot, ChevronRight, Github, Save, SlidersHorizontal, UserRound } from 'lucide-react';
 import { useAccount } from '@/lib/accountContext';
+import {
+  getWorkspaceSettings,
+  saveWorkspaceSettings,
+  type WorkspacePreferences,
+} from '@/lib/reviewApi';
+
+const defaultPrefs: WorkspacePreferences = {
+  auto_review_drafts: false,
+  min_severity: 'info',
+  notify_on_complete: true,
+  notify_on_failure: true,
+};
 
 export default function SettingsPage() {
   const account = useAccount();
+  const [prefs, setPrefs] = useState<WorkspacePreferences>(defaultPrefs);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    getWorkspaceSettings().then(
+      (loaded) => {
+        if (active) setPrefs(loaded);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setFeedback('');
+    setError('');
+    try {
+      const saved = await saveWorkspaceSettings(prefs);
+      setPrefs(saved);
+      setFeedback('Preferences saved.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save preferences.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="min-h-full bg-black px-5 py-8 text-white md:px-8">
@@ -95,7 +140,29 @@ export default function SettingsPage() {
                 </div>
                 <Link href="/settings/rules" aria-label="Configure review rules" className="text-white/50 hover:text-white"><ChevronRight className="h-4 w-4" aria-hidden="true" /></Link>
               </div>
-              <p className="mt-4 rounded-xl border border-white/[0.08] bg-[#050505] px-4 py-3.5 text-xs leading-5 text-[#9a9a9a]">Global review preferences are not available yet. Automated review settings can be managed for each connected repository.</p>
+              <div className="mt-4 space-y-3 rounded-xl border border-white/[0.08] bg-[#050505] p-4">
+                <label className="flex items-center justify-between gap-3 text-xs text-white/85">
+                  <span>Automatically review draft pull requests</span>
+                  <input
+                    type="checkbox"
+                    checked={prefs.auto_review_drafts}
+                    onChange={(event) => setPrefs((c) => ({ ...c, auto_review_drafts: event.target.checked }))}
+                    className="h-4 w-4 accent-white"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-3 text-xs text-white/85">
+                  <span>Minimum finding severity</span>
+                  <select
+                    value={prefs.min_severity}
+                    onChange={(event) => setPrefs((c) => ({ ...c, min_severity: event.target.value as WorkspacePreferences['min_severity'] }))}
+                    className="h-8 rounded-lg border border-white/[0.12] bg-[#0a0a0a] px-2.5 text-xs text-white"
+                  >
+                    <option value="info">Info</option>
+                    <option value="warning">Warning</option>
+                    <option value="error">Error</option>
+                  </select>
+                </label>
+              </div>
               <Link href="/repositories" className="mt-3 inline-flex text-xs font-medium text-white/80 hover:text-white">Manage repository settings →</Link>
             </section>
 
@@ -107,7 +174,41 @@ export default function SettingsPage() {
                   <p className="mt-0.5 text-xs text-[#9a9a9a]">Stay in the loop without adding noise.</p>
                 </div>
               </div>
-              <p className="mt-4 rounded-xl border border-white/[0.08] bg-[#050505] px-4 py-3.5 text-xs leading-5 text-[#9a9a9a]">Notification preferences are not available from the current API.</p>
+              <div className="mt-4 space-y-3 rounded-xl border border-white/[0.08] bg-[#050505] p-4">
+                <label className="flex items-center justify-between gap-3 text-xs text-white/85">
+                  <span>Notify when a review completes</span>
+                  <input
+                    type="checkbox"
+                    checked={prefs.notify_on_complete}
+                    onChange={(event) => setPrefs((c) => ({ ...c, notify_on_complete: event.target.checked }))}
+                    className="h-4 w-4 accent-white"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-3 text-xs text-white/85">
+                  <span>Notify when a review fails</span>
+                  <input
+                    type="checkbox"
+                    checked={prefs.notify_on_failure}
+                    onChange={(event) => setPrefs((c) => ({ ...c, notify_on_failure: event.target.checked }))}
+                    className="h-4 w-4 accent-white"
+                  />
+                </label>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  {error && <span className="text-rose-300" role="alert">{error}</span>}
+                  {feedback && <span className="text-emerald-300" role="status">{feedback}</span>}
+                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSave()}
+                  className="aw-btn-solid h-9 px-3.5 text-xs disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  {saving ? 'Saving…' : 'Save preferences'}
+                </button>
+              </div>
             </section>
           </div>
         </div>
