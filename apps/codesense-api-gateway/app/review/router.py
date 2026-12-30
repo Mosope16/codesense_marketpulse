@@ -150,6 +150,20 @@ async def get_ruleset(
 
 
 @router.get(
+    "/reviews",
+    response_model=list[ReviewResponse],
+    summary="List recent reviews for the current installation",
+)
+async def list_installation_reviews(
+    service: ReviewService = ReviewServiceDep,
+    session: dict[str, Any] = SessionDep,
+) -> list[ReviewResponse]:
+    """List recent code reviews for the authenticated GitHub App installation."""
+    installation_id = _require_installation_id(session)
+    return await service.list_installation_reviews(installation_id=installation_id)
+
+
+@router.get(
     "/reviews/{review_id}",
     response_model=ReviewResponse,
     summary="Get a review by ID",

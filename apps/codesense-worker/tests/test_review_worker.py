@@ -92,11 +92,33 @@ async def test_completion_uses_supported_temperature_for_claude_sonnet_5(
 async def test_completion_requires_a_provider_api_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(llm.settings, "default_llm_provider", "anthropic")
+    monkeypatch.setattr(llm.settings, "default_llm_model", "claude-sonnet-5-5")
     monkeypatch.setattr(llm.settings, "llm_api_key", None)
     monkeypatch.setattr(llm.settings, "anthropic_api_key", None)
+    monkeypatch.setattr(llm.settings, "openai_api_key", None)
+    monkeypatch.setattr(llm.settings, "gemini_api_key", None)
 
     with pytest.raises(LLMConfigurationError, match="LLM_API_KEY"):
         await completion("Review this diff")
+
+
+@pytest.mark.asyncio
+async def test_completion_supports_google_gemini_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(llm.settings, "llm_api_key", None)
+    monkeypatch.setattr(llm.settings, "gemini_api_key", "test-gemini-key")
+    monkeypatch.setattr(llm.settings, "default_llm_provider", "google")
+    monkeypatch.setattr(llm.settings, "default_llm_model", "gemini-3.5-flash-lite")
+    provider_call = AsyncMock(return_value={"choices": [{"message": {"content": "[]"}}]})
+    monkeypatch.setattr(llm, "acompletion", provider_call)
+
+    assert await completion("Review this diff") == "[]"
+    assert provider_call.await_args is not None
+    kwargs = provider_call.await_args.kwargs
+    assert kwargs["model"] == "gemini/gemini-3.5-flash-lite"
+    assert kwargs["api_key"] == "test-gemini-key"
 
 
 @pytest.mark.asyncio

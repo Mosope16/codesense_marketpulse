@@ -140,8 +140,38 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
   return response.json();
 }
 
+export async function listReviews(): Promise<ReviewRecord[]> {
+  const result = await request('/reviews');
+  if (!Array.isArray(result) || !result.every(isReview)) {
+    throw new Error('Review API returned an invalid reviews response.');
+  }
+  return result;
+}
+
 export async function getReview(reviewId: string): Promise<ReviewRecord> {
   const result = await request(`/reviews/${encodeURIComponent(reviewId)}`);
+  if (!isReview(result)) throw new Error('Review API returned an invalid review response.');
+  return result;
+}
+
+export async function triggerReview(input: {
+  repo_owner: string;
+  repo_name: string;
+  pr_number: number;
+  commit_sha: string;
+  installation_id: number;
+  ruleset_id?: string | null;
+}): Promise<ReviewRecord> {
+  const result = await request(
+    `/repos/${encodeURIComponent(input.repo_owner)}/${encodeURIComponent(input.repo_name)}/prs/${input.pr_number}/review`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        ...input,
+        ruleset_id: input.ruleset_id ?? null,
+      }),
+    }
+  );
   if (!isReview(result)) throw new Error('Review API returned an invalid review response.');
   return result;
 }

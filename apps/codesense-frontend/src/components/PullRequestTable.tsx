@@ -2,33 +2,65 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, GitPullRequest, RefreshCw } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ExternalLink, GitPullRequest, RefreshCw, Sparkles } from 'lucide-react';
 import { Card, CardContent, CardFooter, CardHeader } from '@portfolio/ui/components/card';
 import { getGitHubPullRequests, type GitHubPullRequest } from '@/lib/githubApi';
+import { triggerReview } from '@/lib/reviewApi';
 
 type State =
   | { status: 'loading' }
   | { status: 'error'; message: string }
   | { status: 'disconnected' }
-  | { status: 'ready'; pullRequests: GitHubPullRequest[] };
+  | { status: 'ready'; installationId: number; pullRequests: GitHubPullRequest[] };
 
 export default function PullRequestTable() {
+  const router = useRouter();
   const [state, setState] = useState<State>({ status: 'loading' });
+  const [runningKey, setRunningKey] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState({ status: 'loading' });
+    setActionError(null);
     try {
       const data = await getGitHubPullRequests();
       if (data.installation_id === null) {
         setState({ status: 'disconnected' });
         return;
       }
-      setState({ status: 'ready', pullRequests: data.pull_requests });
+      setState({
+        status: 'ready',
+        installationId: data.installation_id,
+        pullRequests: data.pull_requests,
+      });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Could not load pull requests.';
       setState({ status: 'error', message });
     }
   }, []);
+
+  const handleRunReview = useCallback(
+    async (pr: GitHubPullRequest, installationId: number) => {
+      const key = `${pr.repoOwner}/${pr.repoName}#${pr.number}`;
+      setRunningKey(key);
+      setActionError(null);
+      try {
+        const review = await triggerReview({
+          repo_owner: pr.repoOwner,
+          repo_name: pr.repoName,
+          pr_number: pr.number,
+          commit_sha: pr.headSha,
+          installation_id: installationId,
+        });
+        router.push(`/reviews/${encodeURIComponent(review.id)}`);
+      } catch (error: unknown) {
+        setActionError(error instanceof Error ? error.message : 'Could not trigger AI review.');
+        setRunningKey(null);
+      }
+    },
+    [router]
+  );
 
   useEffect(() => {
     void load();
@@ -74,7 +106,8 @@ export default function PullRequestTable() {
         <CardContent className="border-y border-white/[0.08] px-6 py-16 text-center">
           <p className="text-sm font-medium text-white">Connect your GitHub App</p>
           <p className="mx-auto mt-2 max-w-lg text-xs leading-6 text-[#9a9a9a]">
-            Install the CodeSense GitHub App once to view open pull requests across your repositories.
+            Install the CodeSense GitHub App once to view open pull requests across your
+            repositories.
           </p>
           <Link href="/install" className="aw-btn-ghost mt-5 h-9 px-4 text-xs">
             Install GitHub App
@@ -93,39 +126,67 @@ export default function PullRequestTable() {
 
       {state.status === 'ready' && state.pullRequests.length > 0 && (
         <CardContent className="border-y border-white/[0.08] p-0">
+          {actionError && (
+            <div
+              className="border-b border-rose-500/20 bg-rose-500/10 px-6 py-3 text-xs text-rose-200"
+              role="alert"
+            >
+              {actionError}
+            </div>
+          )}
           <ul className="divide-y divide-white/[0.06]">
-            {state.pullRequests.map((pr) => (
-              <li
-                key={`${pr.repoOwner}/${pr.repoName}#${pr.number}`}
-                className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 transition-colors hover:bg-white/[0.02]"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <GitPullRequest className="h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
-                    <span className="font-mono text-[11px] text-[#9a9a9a]">
-                      {pr.repoOwner}/{pr.repoName}#{pr.number}
-                    </span>
-                    <span className="rounded-full border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-white/80">
-                      {pr.draft ? 'Draft' : 'Open'}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 truncate text-sm font-medium text-white">{pr.title}</p>
-                  <p className="mt-1 font-mono text-[11px] text-[#9a9a9a]">
-                    {pr.author} · {pr.branch} → {pr.baseBranch} · updated{' '}
-                    {new Date(pr.updatedAt).toLocaleString()}
-                  </p>
-                </div>
-                <a
-                  href={pr.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="aw-btn-ghost h-8 shrink-0 px-3 text-xs"
+            {state.pullRequests.map((pr) => {
+              const key = `${pr.repoOwner}/${pr.repoName}#${pr.number}`;
+              const isRunning = runningKey === key;
+              return (
+                <li
+                  key={key}
+                  className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 transition-colors hover:bg-white/[0.02]"
                 >
-                  Open on GitHub
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
-              </li>
-            ))}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <GitPullRequest
+                        className="h-3.5 w-3.5 shrink-0 text-emerald-300"
+                        aria-hidden="true"
+                      />
+                      <span className="font-mono text-[11px] text-[#9a9a9a]">
+                        {pr.repoOwner}/{pr.repoName}#{pr.number}
+                      </span>
+                      <span className="rounded-full border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-white/80">
+                        {pr.draft ? 'Draft' : 'Open'}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 truncate text-sm font-medium text-white">{pr.title}</p>
+                    <p className="mt-1 font-mono text-[11px] text-[#9a9a9a]">
+                      {pr.author} · {pr.branch} → {pr.baseBranch} · updated{' '}
+                      {new Date(pr.updatedAt).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={runningKey !== null}
+                      onClick={() => {
+                        void handleRunReview(pr, state.installationId);
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white px-3 text-xs font-medium text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      {isRunning ? 'Starting…' : 'Run review'}
+                    </button>
+                    <a
+                      href={pr.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="aw-btn-ghost h-8 shrink-0 px-3 text-xs"
+                    >
+                      Open on GitHub
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </CardContent>
       )}

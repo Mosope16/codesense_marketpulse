@@ -35,20 +35,31 @@ def get_llm_model_and_api_key() -> tuple[str, str]:
         model_provider, model_name = model.split("/", maxsplit=1)
         provider = model_provider.lower()
         model = model_name
+    if provider == "google":
+        provider = "gemini"
 
-    if provider not in {"anthropic", "openai"}:
+    if provider not in {"anthropic", "openai", "gemini"}:
         raise LLMConfigurationError(
-            f"Unsupported LLM provider '{provider}'. Choose 'anthropic' or 'openai'."
+            f"Unsupported LLM provider '{provider}'. Choose 'anthropic', 'openai', or 'gemini'."
         )
     if not model:
         raise LLMConfigurationError("DEFAULT_LLM_MODEL must not be empty.")
 
-    api_key = settings.llm_api_key
+    provider_keys = {
+        "anthropic": settings.anthropic_api_key,
+        "openai": settings.openai_api_key,
+        "gemini": settings.gemini_api_key,
+    }
+    api_key = provider_keys[provider] or settings.llm_api_key
     if not api_key:
-        api_key = settings.anthropic_api_key if provider == "anthropic" else settings.openai_api_key
-    if not api_key:
-        provider_key = "ANTHROPIC_API_KEY" if provider == "anthropic" else "OPENAI_API_KEY"
-        raise LLMConfigurationError(f"Set LLM_API_KEY or {provider_key} to enable AI reviews.")
+        provider_key_names = {
+            "anthropic": "ANTHROPIC_API_KEY",
+            "openai": "OPENAI_API_KEY",
+            "gemini": "GEMINI_API_KEY",
+        }
+        raise LLMConfigurationError(
+            f"Set LLM_API_KEY or {provider_key_names[provider]} to enable AI reviews."
+        )
 
     return f"{provider}/{model}", api_key
 
@@ -72,6 +83,7 @@ async def completion(prompt: str) -> str:
         ],
         temperature=_temperature_for_model(model),
         max_tokens=settings.llm_max_tokens,
+        drop_params=True,
     )
     choices: Any = (
         response.get("choices")

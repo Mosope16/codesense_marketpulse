@@ -97,6 +97,7 @@ class Settings(BaseSettings):
     llm_api_key: Optional[str] = Field(default=None, alias="LLM_API_KEY")
     openai_api_key: Optional[str] = Field(default=None, alias="OPENAI_API_KEY")
     anthropic_api_key: Optional[str] = Field(default=None, alias="ANTHROPIC_API_KEY")
+    gemini_api_key: Optional[str] = Field(default=None, alias="GEMINI_API_KEY")
     default_llm_provider: str = Field(default="anthropic", alias="DEFAULT_LLM_PROVIDER")
     default_llm_model: str = Field(default="claude-sonnet-5-5", alias="DEFAULT_LLM_MODEL")
     llm_max_tokens: int = Field(default=4096, gt=0, alias="LLM_MAX_TOKENS")

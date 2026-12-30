@@ -145,6 +145,30 @@ function ConnectionBadge({ state }: { state: ConnectionState }) {
   );
 }
 
+function renderInlineMarkdown(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={index} className="font-semibold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={index}
+          className="rounded bg-white/10 px-1 py-0.5 font-mono text-[11px] text-white"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return part;
+  });
+}
+
 function CommentThread({ comment, depth = 0 }: { comment: ReviewCommentRecord; depth?: number }) {
   return (
     <li
@@ -159,7 +183,9 @@ function CommentThread({ comment, depth = 0 }: { comment: ReviewCommentRecord; d
           {new Date(comment.created_at).toLocaleString()}
         </time>
       </div>
-      <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-white/85">{comment.body}</p>
+      <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-white/85">
+        {renderInlineMarkdown(comment.body)}
+      </p>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#9a9a9a]">
         <span>
           {comment.file_path}:{comment.line_number}
@@ -220,11 +246,24 @@ export default function ReviewDetailsPage() {
     };
   }, [reviewId]);
 
-  const onStatus = useCallback((status: ReviewStatus) => {
-    setState((current) =>
-      current.status === 'ready' ? { ...current, review: { ...current.review, status } } : current
-    );
-  }, []);
+  const onStatus = useCallback(
+    (status: ReviewStatus) => {
+      setState((current) =>
+        current.status === 'ready' ? { ...current, review: { ...current.review, status } } : current
+      );
+      if (status === 'completed' && reviewId) {
+        Promise.all([getReview(reviewId), getReviewComments(reviewId)]).then(
+          ([review, comments]) => {
+            setState({ status: 'ready', review, comments });
+          },
+          () => {
+            // Keep current state if refresh fails; status badge is already updated.
+          }
+        );
+      }
+    },
+    [reviewId]
+  );
   const connection = useReviewConnection(reviewId, onStatus);
   const flattenedComments = useMemo(() => {
     if (state.status !== 'ready') return [];

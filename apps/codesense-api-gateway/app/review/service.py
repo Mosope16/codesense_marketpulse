@@ -138,6 +138,22 @@ class ReviewService:
 
         return [ReviewResponse.model_validate(r) for r in reviews]
 
+    async def list_installation_reviews(
+        self,
+        installation_id: int,
+        limit: int = 50,
+    ) -> list[ReviewResponse]:
+        """List recent reviews for a GitHub App installation."""
+        stmt = (
+            select(Review)
+            .where(Review.installation_id == installation_id)
+            .order_by(Review.created_at.desc())
+            .limit(limit)
+        )
+        result = await self.db.execute(stmt)
+        reviews = result.scalars().all()
+        return [ReviewResponse.model_validate(r) for r in reviews]
+
     async def update_review_status(
         self, review_id: str, status: ReviewStatus, completed: bool = False
     ) -> ReviewResponse | None:
