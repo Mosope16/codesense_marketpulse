@@ -705,6 +705,12 @@ async def handle_pull_request_event(payload: WebhookPayload) -> None:
     }:
         return
 
+    if pr.draft:
+        prefs_raw = await redis.get(f"codesense:github:installation:{installation_id}:preferences")
+        auto_review_drafts = bool(json.loads(prefs_raw).get("auto_review_drafts", False)) if prefs_raw else False
+        if not auto_review_drafts:
+            return
+
     # Create a check run for the review
     check_run = await github_service.create_check_run(
         installation_id=installation_id,

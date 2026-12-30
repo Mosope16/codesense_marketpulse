@@ -238,7 +238,7 @@ export async function createReviewRuleSet(input: CreateReviewRuleSet): Promise<R
 
 export async function updateReviewRuleSet(
   rulesetId: string,
-  input: UpdateReviewRuleSet,
+  input: UpdateReviewRuleSet
 ): Promise<ReviewRuleSet> {
   const result = await request(`/reviews/rulesets/${encodeURIComponent(rulesetId)}`, {
     method: 'PATCH',
@@ -251,7 +251,7 @@ export async function updateReviewRuleSet(
 export async function deleteReviewRuleSet(rulesetId: string): Promise<void> {
   const response = await fetch(
     `${API_BASE_URL}${REVIEW_API_PATH}/reviews/rulesets/${encodeURIComponent(rulesetId)}`,
-    { method: 'DELETE', credentials: 'include' },
+    { method: 'DELETE', credentials: 'include' }
   );
   if (!response.ok) {
     throw new Error(`Could not delete ruleset (${response.status}).`);
@@ -277,11 +277,13 @@ export async function getReviewAnalytics(): Promise<ReviewAnalyticsResponse> {
 export async function getWorkspaceSettings(): Promise<WorkspacePreferences> {
   const result = await request('/settings');
   if (
-    !isRecord(result)
-    || typeof result.auto_review_drafts !== 'boolean'
-    || (result.min_severity !== 'info' && result.min_severity !== 'warning' && result.min_severity !== 'error')
-    || typeof result.notify_on_complete !== 'boolean'
-    || typeof result.notify_on_failure !== 'boolean'
+    !isRecord(result) ||
+    typeof result.auto_review_drafts !== 'boolean' ||
+    (result.min_severity !== 'info' &&
+      result.min_severity !== 'warning' &&
+      result.min_severity !== 'error') ||
+    typeof result.notify_on_complete !== 'boolean' ||
+    typeof result.notify_on_failure !== 'boolean'
   ) {
     throw new Error('Review API returned invalid settings.');
   }
@@ -294,7 +296,7 @@ export async function getWorkspaceSettings(): Promise<WorkspacePreferences> {
 }
 
 export async function saveWorkspaceSettings(
-  input: WorkspacePreferences,
+  input: WorkspacePreferences
 ): Promise<WorkspacePreferences> {
   const result = await request('/settings', {
     method: 'PUT',

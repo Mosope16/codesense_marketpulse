@@ -65,7 +65,15 @@ export default function AppSidebar({ account }: { account: CodeSenseAccount | nu
 
       <nav aria-label="Main navigation" className="flex-1 space-y-1 px-2 py-4 md:px-3">
         {navigation.map(({ label, href, icon: Icon }) => {
-          const active = pathname === href || pathname.startsWith(`${href}/`);
+          const active =
+            pathname === href ||
+            (pathname.startsWith(`${href}/`) &&
+              !navigation.some(
+                (item) =>
+                  item.href !== href &&
+                  item.href.startsWith(`${href}/`) &&
+                  (pathname === item.href || pathname.startsWith(`${item.href}/`)),
+              ));
 
           return (
             <Link

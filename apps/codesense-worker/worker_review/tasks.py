@@ -159,21 +159,42 @@ def _ruleset_version(ruleset: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()[:12]
 
 
+_SEVERITY_RANK = {"info": 0, "warning": 1, "error": 2}
+
+
+async def _load_min_severity(redis_pool: ConnectionPool, installation_id: int) -> int:
+    client = redis.Redis(connection_pool=redis_pool)
+    try:
+        raw = await client.get(f"codesense:github:installation:{installation_id}:preferences")
+        if not raw:
+            return 0
+        min_sev = str(json.loads(raw).get("min_severity", "info")).lower()
+        return _SEVERITY_RANK.get(min_sev, 0)
+    except (ValueError, TypeError):
+        return 0
+    finally:
+        await client.aclose()
+
+
 async def _perform_review(job: ReviewJob) -> None:
     try:
         model, _ = get_llm_model_and_api_key()
         github_service = GitHubService()
         redis_pool = get_redis_pool()
         ruleset = await _load_ruleset_for_job(job)
+        min_rank = await _load_min_severity(redis_pool, job["installation_id"])
         diff_text = await github_service.get_pull_request_diff(
             installation_id=job["installation_id"],
             repo_owner=job["repo_owner"],
             repo_name=job["repo_name"],
             pr_number=job["pr_number"],
         )
-        comments = await _analyze_file_diffs(
+        all_comments = await _analyze_file_diffs(
             parse_diff(diff_text), redis_pool, model, ruleset=ruleset
         )
+        comments = [
+            c for c in all_comments if _SEVERITY_RANK.get(c.severity.lower(), 0) >= min_rank
+        ]
         review_id = await _persist_review_results(job, comments)
         await _post_review_comments(github_service, job, comments)
         await _complete_check_run(github_service, job, len(comments))

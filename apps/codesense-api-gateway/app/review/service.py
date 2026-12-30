@@ -521,13 +521,7 @@ class ReviewService:
                 }
                 for day in days
             ],
-            "aiAccuracy": [
-                {
-                    "date": day,
-                    "accuracy": 100.0 if reviews_by_day[day] > 0 else 0.0,
-                }
-                for day in days
-            ],
+            "aiAccuracy": [],
             "reviewVolume": [
                 {"date": day, "reviews": reviews_by_day[day]} for day in days
             ],

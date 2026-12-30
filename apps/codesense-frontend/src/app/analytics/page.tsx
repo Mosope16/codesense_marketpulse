@@ -30,7 +30,7 @@ export default function AnalyticsPage() {
           setError(err instanceof Error ? err.message : 'Could not load analytics.');
           setLoading(false);
         }
-      },
+      }
     );
     return () => {
       active = false;

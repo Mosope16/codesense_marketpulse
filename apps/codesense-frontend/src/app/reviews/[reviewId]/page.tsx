@@ -369,15 +369,16 @@ export default function ReviewDetailsPage() {
             {diff ? (
               <div className="max-h-[720px] overflow-auto bg-[#050505] py-2 font-mono text-[11.5px] leading-6">
                 {diff.split('\n').map((line, idx) => {
-                  const tone = line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ')
-                    ? 'text-white/50 bg-white/[0.03]'
-                    : line.startsWith('@@')
-                      ? 'text-sky-300 bg-sky-500/10'
-                      : line.startsWith('+')
-                        ? 'text-emerald-200 bg-emerald-500/10'
-                        : line.startsWith('-')
-                          ? 'text-rose-200 bg-rose-500/10'
-                          : 'text-white/80';
+                  const tone =
+                    line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ')
+                      ? 'text-white/50 bg-white/[0.03]'
+                      : line.startsWith('@@')
+                        ? 'text-sky-300 bg-sky-500/10'
+                        : line.startsWith('+')
+                          ? 'text-emerald-200 bg-emerald-500/10'
+                          : line.startsWith('-')
+                            ? 'text-rose-200 bg-rose-500/10'
+                            : 'text-white/80';
                   return (
                     <div key={idx} className={`whitespace-pre px-4 ${tone}`}>
                       {line || ' '}
