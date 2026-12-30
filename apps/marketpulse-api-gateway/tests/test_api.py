@@ -43,8 +43,7 @@ def client():
     app.dependency_overrides[get_db] = db_override
     app.dependency_overrides[get_current_user] = user_override
 
-    with TestClient(app) as test_client:
-        yield test_client
+    yield TestClient(app)
 
     app.dependency_overrides.clear()
 

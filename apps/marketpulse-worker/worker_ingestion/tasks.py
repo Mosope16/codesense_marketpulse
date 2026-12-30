@@ -82,22 +82,22 @@ async def batch_insert_ticks(ticks: list[PriceTick]) -> None:
     try:
         await connection.execute(
             """
-            CREATE TABLE IF NOT EXISTS market_ticks (
+            CREATE TABLE IF NOT EXISTS price_tick (
                 symbol TEXT NOT NULL,
-                timestamp TIMESTAMPTZ NOT NULL,
+                ts TIMESTAMPTZ NOT NULL,
                 bid NUMERIC NOT NULL,
                 ask NUMERIC NOT NULL,
                 last NUMERIC NOT NULL,
                 volume BIGINT NOT NULL,
-                PRIMARY KEY (symbol, timestamp)
+                PRIMARY KEY (symbol, ts)
             )
             """
         )
         await connection.executemany(
             """
-            INSERT INTO market_ticks (symbol, timestamp, bid, ask, last, volume)
+            INSERT INTO price_tick (symbol, ts, bid, ask, last, volume)
             VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT (symbol, timestamp) DO UPDATE SET
+            ON CONFLICT (symbol, ts) DO UPDATE SET
                 bid = EXCLUDED.bid,
                 ask = EXCLUDED.ask,
                 last = EXCLUDED.last,

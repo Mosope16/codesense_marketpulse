@@ -2,8 +2,11 @@ import asyncio
 import json
 import logging
 from decimal import Decimal
+from statistics import mean, pstdev
 
+import asyncpg
 from portfolio_shared.celery_app import create_celery_app
+from portfolio_shared.config import settings
 from portfolio_shared.redis import get_redis
 
 from worker_insights.detectors import detect_price_anomaly, detect_volume_anomaly
@@ -66,22 +69,61 @@ def generate_insights(self, user_id: str, context: dict | None = None):
         raise self.retry(exc=exc) from exc
 
 
+async def _detect_anomalies_for_symbols(symbols: list[str]) -> list[dict]:
+    if not settings.timescaledb_url or not symbols:
+        return []
+
+    dsn = str(settings.timescaledb_url).replace("postgresql+asyncpg://", "postgresql://", 1)
+    connection = await asyncpg.connect(dsn)
+    results: list[dict] = []
+    try:
+        for symbol in symbols:
+            rows = await connection.fetch(
+                """
+                SELECT last, volume
+                FROM price_tick
+                WHERE symbol = $1
+                ORDER BY ts DESC
+                LIMIT 21
+                """,
+                symbol.upper(),
+            )
+            if len(rows) < 2:
+                continue
+            current_price = Decimal(str(rows[0]["last"]))
+            current_volume = int(rows[0]["volume"] or 0)
+            hist_prices = [float(r["last"]) for r in rows[1:]]
+            hist_volumes = [int(r["volume"] or 0) for r in rows[1:]]
+            avg_volume = int(mean(hist_volumes)) if hist_volumes else 0
+            sma = Decimal(str(mean(hist_prices)))
+            std = Decimal(str(pstdev(hist_prices))) if len(hist_prices) > 1 else Decimal("0")
+
+            volume_res = detect_volume_anomaly(current_volume, avg_volume, 2.5)
+            price_res = detect_price_anomaly(current_price, sma, std)
+            results.append(
+                {
+                    "symbol": symbol.upper(),
+                    "volume_anomaly": {
+                        "is_anomaly": volume_res.is_anomaly,
+                        "ratio": volume_res.ratio,
+                        "detail": volume_res.detail,
+                    },
+                    "price_anomaly": {
+                        "is_anomaly": price_res.is_anomaly,
+                        "ratio": price_res.ratio,
+                        "detail": price_res.detail,
+                    },
+                }
+            )
+    finally:
+        await connection.close()
+    return results
+
+
 @celery_app.task(bind=True, max_retries=3, default_retry_delay=60)
 def detect_anomalies(self, symbols: list[str]):
-    del symbols
     try:
-        volume_anomaly = detect_volume_anomaly(3_000_000, 1_000_000, 2.5)
-        return {
-            "volume_anomaly": {
-                "is_anomaly": volume_anomaly.is_anomaly,
-                "ratio": volume_anomaly.ratio,
-            },
-            "price_anomaly": detect_price_anomaly(
-                current=Decimal("100"),
-                sma=Decimal("100"),
-                std=Decimal("1"),
-            ).detail,
-        }
+        return asyncio.run(_detect_anomalies_for_symbols(symbols))
     except Exception as exc:
         logger.exception("Anomaly detection failed")
         raise self.retry(exc=exc) from exc

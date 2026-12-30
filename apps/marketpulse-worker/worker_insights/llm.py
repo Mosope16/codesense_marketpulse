@@ -24,9 +24,13 @@ class AIInsight:
 
 async def completion(prompt: str) -> dict:
     provider = settings.default_llm_provider.lower()
-    api_key = settings.llm_api_key or (
-        settings.anthropic_api_key if provider == "anthropic" else settings.openai_api_key
-    )
+    provider_keys = {
+        "anthropic": settings.anthropic_api_key,
+        "openai": settings.openai_api_key,
+        "gemini": settings.gemini_api_key,
+        "google": settings.gemini_api_key,
+    }
+    api_key = provider_keys.get(provider) or settings.llm_api_key
     if not api_key:
         raise RuntimeError("No LLM API key configured")
 
@@ -47,6 +51,19 @@ async def completion(prompt: str) -> dict:
             )
             response.raise_for_status()
             content = response.json()["content"][0]["text"]
+    elif provider in {"gemini", "google"}:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{settings.default_llm_model}:generateContent",
+                params={"key": api_key},
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"responseMimeType": "application/json"},
+                },
+            )
+            response.raise_for_status()
+            content = response.json()["candidates"][0]["content"]["parts"][0]["text"]
     else:
         async with httpx.AsyncClient(timeout=30) as client:
             response = await client.post(

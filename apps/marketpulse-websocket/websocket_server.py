@@ -1,11 +1,26 @@
 import asyncio
 import jwt
+from http import HTTPStatus
 from urllib.parse import parse_qs, urlparse
 
 import redis.asyncio as redis
 import websockets
+from websockets.datastructures import Headers
+from websockets.http11 import Response
 
 from portfolio_shared.config import settings
+
+
+def _health_check(connection, request):
+    del connection
+    if urlparse(request.path).path == "/health":
+        return Response(
+            HTTPStatus.OK,
+            "OK",
+            Headers({"Content-Type": "application/json"}),
+            b'{"status": "healthy"}\n',
+        )
+    return None
 
 
 class WebSocketServer:
@@ -26,6 +41,7 @@ class WebSocketServer:
             self.handle_connection,
             self.host,
             self.port,
+            process_request=_health_check,
         )
 
     async def stop(self) -> None:

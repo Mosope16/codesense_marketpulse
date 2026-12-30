@@ -19,9 +19,8 @@ celery_app = create_celery_app("marketpulse-scenarios")
 
 
 async def _store_scenario_result(run_id: str, results: dict) -> None:
-    if not settings.timescaledb_url:
-        return
-    connection = await asyncpg.connect(str(settings.timescaledb_url))
+    dsn = str(settings.database_url).replace("postgresql+asyncpg://", "postgresql://", 1)
+    connection = await asyncpg.connect(dsn)
     try:
         await connection.execute(
             "UPDATE scenario_runs SET results = $1::jsonb WHERE id = $2",
