@@ -16,6 +16,7 @@ import {
   getReviewComments,
   getReviewDiff,
   getReviewWebSocketToken,
+  updateCommentFeedback,
   type ReviewCommentRecord,
   type ReviewRecord,
   type ReviewStatus,
@@ -170,7 +171,15 @@ function renderInlineMarkdown(text: string) {
   });
 }
 
-function CommentThread({ comment, depth = 0 }: { comment: ReviewCommentRecord; depth?: number }) {
+function CommentThread({
+  comment,
+  depth = 0,
+  onFeedback,
+}: {
+  comment: ReviewCommentRecord;
+  depth?: number;
+  onFeedback: (commentId: string, feedback: 'accepted' | 'dismissed') => void;
+}) {
   return (
     <li
       className="rounded-xl border border-white/[0.08] bg-[#050505] p-3.5"
@@ -194,10 +203,43 @@ function CommentThread({ comment, depth = 0 }: { comment: ReviewCommentRecord; d
         <span>{comment.side === 'RIGHT' ? 'new file' : 'old file'}</span>
         <span>by {comment.author}</span>
       </div>
+      {comment.comment_type === 'ai_suggestion' && (
+        <div className="mt-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onFeedback(comment.id, 'accepted')}
+            aria-pressed={comment.feedback === 'accepted'}
+            className={`rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors ${
+              comment.feedback === 'accepted'
+                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                : 'border-white/[0.12] bg-white/[0.03] text-white/70 hover:text-white'
+            }`}
+          >
+            Accept
+          </button>
+          <button
+            type="button"
+            onClick={() => onFeedback(comment.id, 'dismissed')}
+            aria-pressed={comment.feedback === 'dismissed'}
+            className={`rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors ${
+              comment.feedback === 'dismissed'
+                ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
+                : 'border-white/[0.12] bg-white/[0.03] text-white/70 hover:text-white'
+            }`}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {comment.replies.length > 0 && (
         <ul className="mt-3 space-y-2 border-l border-white/15 pl-2.5">
           {comment.replies.map((reply) => (
-            <CommentThread key={reply.id} comment={reply} depth={depth + 1} />
+            <CommentThread
+              key={reply.id}
+              comment={reply}
+              depth={depth + 1}
+              onFeedback={onFeedback}
+            />
           ))}
         </ul>
       )}
@@ -273,6 +315,27 @@ export default function ReviewDetailsPage() {
       }
     },
     [reviewId]
+  );
+  const handleFeedback = useCallback(
+    async (commentId: string, feedback: 'accepted' | 'dismissed') => {
+      try {
+        const updated = await updateCommentFeedback(commentId, feedback);
+        const patchComment = (items: ReviewCommentRecord[]): ReviewCommentRecord[] =>
+          items.map((item) =>
+            item.id === commentId
+              ? { ...item, feedback: updated.feedback }
+              : { ...item, replies: patchComment(item.replies) }
+          );
+        setState((current) =>
+          current.status === 'ready'
+            ? { ...current, comments: patchComment(current.comments) }
+            : current
+        );
+      } catch {
+        // Leave existing state unchanged if the API rejects the update.
+      }
+    },
+    []
   );
   const connection = useReviewConnection(reviewId, onStatus);
   const flattenedComments = useMemo(() => {
@@ -424,7 +487,7 @@ export default function ReviewDetailsPage() {
             ) : (
               <ul className="max-h-[720px] space-y-2 overflow-y-auto p-3.5">
                 {comments.map((comment) => (
-                  <CommentThread key={comment.id} comment={comment} />
+                  <CommentThread key={comment.id} comment={comment} onFeedback={handleFeedback} />
                 ))}
               </ul>
             )}

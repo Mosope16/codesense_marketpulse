@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     codesense_frontend_url: str = Field(
         default="http://localhost:3000", alias="CODESENSE_FRONTEND_URL"
     )
+    notification_webhook_url: Optional[str] = Field(
+        default=None, alias="NOTIFICATION_WEBHOOK_URL"
+    )
 
     # Market Data
     twelve_data_api_key: Optional[str] = Field(default=None, alias="TWELVE_DATA_API_KEY")

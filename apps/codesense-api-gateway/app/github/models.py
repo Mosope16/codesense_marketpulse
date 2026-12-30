@@ -65,6 +65,7 @@ class WebhookPayload(BaseModel):
     pull_request: PullRequest | None = None
     repository: Repository | None = None
     installation: Installation | None = None
+    check_run: dict[str, Any] | None = None
     sender: dict[str, Any] = Field(default_factory=dict)
     repositories_added: list[Repository] = Field(default_factory=list)
     repositories_removed: list[Repository] = Field(default_factory=list)

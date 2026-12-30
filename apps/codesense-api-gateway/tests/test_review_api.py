@@ -355,3 +355,40 @@ async def test_get_default_ruleset_handles_multiple_defaults():
         result = await ReviewService(db).get_default_ruleset(installation_id=INSTALLATION_ID)
         assert result is not None
         assert result.name in {"default-a", "default-b"}
+
+
+def test_comment_feedback_populates_ai_accuracy():
+    client = TestClient(app)
+    with patch("app.review.service.create_celery_app") as mock_celery:
+        mock_celery.return_value.send_task = MagicMock()
+        review_id = client.post(
+            "/api/v1/repos/test/repo/prs/1/review",
+            json={
+                "repo_owner": "test",
+                "repo_name": "repo",
+                "pr_number": 1,
+                "commit_sha": "acc-sha-1",
+                "installation_id": INSTALLATION_ID,
+                "ruleset_id": None,
+            },
+        ).json()["id"]
+
+    c1 = client.post(
+        f"/api/v1/reviews/{review_id}/comments",
+        json={"file_path": "a.py", "line_number": 1, "body": "**ERROR** bug"},
+    ).json()["id"]
+    c2 = client.post(
+        f"/api/v1/reviews/{review_id}/comments",
+        json={"file_path": "b.py", "line_number": 2, "body": "**WARNING** nit"},
+    ).json()["id"]
+
+    r1 = client.patch(f"/api/v1/comments/{c1}", json={"feedback": "accepted"})
+    r2 = client.patch(f"/api/v1/comments/{c2}", json={"feedback": "dismissed"})
+    assert r1.status_code == HTTP_200_OK
+    assert r1.json()["feedback"] == "accepted"
+    assert r2.status_code == HTTP_200_OK
+
+    analytics = client.get("/api/v1/reviews/analytics").json()
+    assert len(analytics["aiAccuracy"]) == 1
+    expected_accuracy = 50.0
+    assert analytics["aiAccuracy"][0]["accuracy"] == expected_accuracy

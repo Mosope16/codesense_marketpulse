@@ -31,6 +31,7 @@ export type ReviewCommentRecord = {
   created_at: string;
   updated_at: string;
   github_comment_id: number | null;
+  feedback?: 'accepted' | 'dismissed' | null;
   replies: ReviewCommentRecord[];
 };
 
@@ -122,6 +123,10 @@ function isReviewComment(value: unknown): value is ReviewCommentRecord {
     typeof value.created_at === 'string' &&
     typeof value.updated_at === 'string' &&
     (typeof value.github_comment_id === 'number' || value.github_comment_id === null) &&
+    (value.feedback === undefined ||
+      value.feedback === null ||
+      value.feedback === 'accepted' ||
+      value.feedback === 'dismissed') &&
     Array.isArray(value.replies) &&
     value.replies.every(isReviewComment)
   );
@@ -216,6 +221,18 @@ export async function getReviewComments(reviewId: string): Promise<ReviewComment
   if (!Array.isArray(result) || !result.every(isReviewComment)) {
     throw new Error('Review API returned an invalid comments response.');
   }
+  return result;
+}
+
+export async function updateCommentFeedback(
+  commentId: string,
+  feedback: 'accepted' | 'dismissed'
+): Promise<ReviewCommentRecord> {
+  const result = await request(`/comments/${encodeURIComponent(commentId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ feedback }),
+  });
+  if (!isReviewComment(result)) throw new Error('Review API returned an invalid comment response.');
   return result;
 }
 

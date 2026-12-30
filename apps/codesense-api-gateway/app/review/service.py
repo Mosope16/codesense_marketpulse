@@ -264,6 +264,9 @@ class ReviewService:
         if comment_data.body is not None:
             comment.body = comment_data.body
             comment.updated_at = datetime.now(UTC)
+        if comment_data.feedback is not None:
+            comment.feedback = comment_data.feedback
+            comment.updated_at = datetime.now(UTC)
 
         await self.db.commit()
         await self.db.refresh(comment, attribute_names=["replies"])
@@ -482,11 +485,16 @@ class ReviewService:
                 durations_by_day[day].append(delta_sec / 3600.0)
 
         findings_by_day: dict[str, int] = defaultdict(int)
+        feedback_by_day: dict[str, dict[str, int]] = defaultdict(
+            lambda: {"accepted": 0, "dismissed": 0}
+        )
         for comment in comments:
             findings_by_review[comment.review_id] += 1
             comment_day = review_day.get(comment.review_id)
             if comment_day:
                 findings_by_day[comment_day] += 1
+                if comment.feedback in ("accepted", "dismissed"):
+                    feedback_by_day[comment_day][comment.feedback] += 1
             body_upper = comment.body.upper()
             if "**ERROR**" in body_upper:
                 severity_counts["error"] += 1
@@ -501,6 +509,17 @@ class ReviewService:
             if all_durations_seconds
             else 0.0
         )
+        ai_accuracy = [
+            {
+                "date": day,
+                "accuracy": round(
+                    (counts["accepted"] / (counts["accepted"] + counts["dismissed"])) * 100,
+                    1,
+                ),
+            }
+            for day, counts in sorted(feedback_by_day.items())
+            if counts["accepted"] + counts["dismissed"] > 0
+        ]
         return {
             "cycleTime": [
                 {
@@ -521,7 +540,7 @@ class ReviewService:
                 }
                 for day in days
             ],
-            "aiAccuracy": [],
+            "aiAccuracy": ai_accuracy,
             "reviewVolume": [
                 {"date": day, "reviews": reviews_by_day[day]} for day in days
             ],

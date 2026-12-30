@@ -104,6 +104,7 @@ class ReviewComment(Base):
         nullable=False,
     )
     github_comment_id: Mapped[int | None] = mapped_column(nullable=True)
+    feedback: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     # Relationships
     review: Mapped["Review"] = relationship(back_populates="comments")
@@ -202,12 +203,18 @@ class CommentResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     github_comment_id: int | None = None
+    feedback: str | None = None
     replies: list["CommentResponse"] = []
 
 
 class CommentUpdate(BaseModel):
     """Schema for updating a comment."""
     body: str | None = Field(None, description="Updated comment body")
+    feedback: str | None = Field(
+        None,
+        pattern="^(accepted|dismissed)$",
+        description="Reviewer feedback on an AI suggestion",
+    )
 
 
 class RuleSetCreate(BaseModel):

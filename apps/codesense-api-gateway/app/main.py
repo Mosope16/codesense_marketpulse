@@ -129,6 +129,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     "ON reviews (repo_owner, repo_name, pr_number, commit_sha)"
                 )
             )
+            await conn.execute(
+                text(
+                    "ALTER TABLE review_comments "
+                    "ADD COLUMN IF NOT EXISTS feedback VARCHAR(20)"
+                )
+            )
 
     logger.info("application_started")
 

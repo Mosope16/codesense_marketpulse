@@ -1,5 +1,5 @@
 # apps/codesense-worker/tests/test_review_worker.py
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -265,3 +265,40 @@ async def test_persist_review_results_and_load_ruleset_for_job() -> None:
         assert saved_comments[0].line_number == 18
 
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_send_review_notification_respects_preferences() -> None:
+    from worker_review.tasks import _send_review_notification
+
+    job: ReviewJob = {
+        "installation_id": 789,
+        "pr_number": 12,
+        "repo_owner": "acme",
+        "repo_name": "api",
+        "check_run_id": None,
+        "head_sha": "commit-sha",
+    }
+    fake_client = AsyncMock()
+    with (
+        patch("worker_review.tasks.redis.Redis", return_value=fake_client),
+        patch(
+            "worker_review.tasks._load_preferences",
+            AsyncMock(return_value={"notify_on_complete": False}),
+        ),
+    ):
+        await _send_review_notification(MagicMock(), job, "completed", "Done")
+    fake_client.publish.assert_not_awaited()
+
+    with (
+        patch("worker_review.tasks.redis.Redis", return_value=fake_client),
+        patch(
+            "worker_review.tasks._load_preferences",
+            AsyncMock(return_value={"notify_on_complete": True}),
+        ),
+        patch("worker_review.tasks.settings.notification_webhook_url", None),
+    ):
+        await _send_review_notification(MagicMock(), job, "completed", "Found 1 finding(s).")
+    fake_client.publish.assert_awaited_once()
+    channel = fake_client.publish.await_args.args[0]
+    assert channel == "notifications:789"

@@ -199,3 +199,54 @@ async def test_pull_request_event_queues_review_with_check_run_and_commit(monkey
         ],
         kwargs={},
     )
+
+
+@pytest.mark.asyncio
+async def test_check_run_rerequest_queues_review(monkeypatch):
+    github_router = importlib.import_module("app.github.router")
+    redis = AsyncMock()
+    redis.get.return_value = None
+    create_check_run = AsyncMock(return_value={"id": 654})
+    send_task = Mock()
+
+    monkeypatch.setattr(github_router, "get_redis", lambda: redis)
+    monkeypatch.setattr(github_router.github_service, "create_check_run", create_check_run)
+    monkeypatch.setattr(github_router.celery_app, "send_task", send_task)
+
+    payload = WebhookPayload.model_validate(
+        {
+            "action": "rerequested",
+            "check_run": {
+                "head_sha": "re-sha",
+                "pull_requests": [{"number": 9}],
+            },
+            "repository": {
+                "id": 456,
+                "name": "repo",
+                "full_name": "acme/repo",
+                "owner": {"login": "acme"},
+                "private": False,
+                "html_url": "https://github.com/acme/repo",
+                "default_branch": "main",
+            },
+            "installation": {"id": 789},
+        }
+    )
+
+    await github_router.handle_check_run_event(payload)
+
+    create_check_run.assert_awaited_once()
+    send_task.assert_called_once_with(
+        "worker_review.tasks.review_pull_request",
+        args=[
+            {
+                "installation_id": 789,
+                "pr_number": 9,
+                "repo_owner": "acme",
+                "repo_name": "repo",
+                "check_run_id": 654,
+                "head_sha": "re-sha",
+            }
+        ],
+        kwargs={},
+    )

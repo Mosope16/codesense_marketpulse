@@ -5,6 +5,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any, NotRequired, TypedDict
 
+import httpx
 import redis.asyncio as redis
 from app.github.models import CheckRun, CheckRunOutput
 from app.github.service import GitHubService, ReviewCommentParams
@@ -12,6 +13,7 @@ from app.review.diff import FileDiff, parse_diff
 from app.review.models import CommentType, Review, ReviewStatus, RuleSet
 from app.review.models import ReviewComment as DbReviewComment
 from portfolio_shared.celery_app import create_celery_app
+from portfolio_shared.config import settings
 from portfolio_shared.database import async_session_factory
 from portfolio_shared.redis import close_redis, get_redis_pool
 from redis.asyncio import ConnectionPool
@@ -162,18 +164,60 @@ def _ruleset_version(ruleset: dict[str, Any]) -> str:
 _SEVERITY_RANK = {"info": 0, "warning": 1, "error": 2}
 
 
-async def _load_min_severity(redis_pool: ConnectionPool, installation_id: int) -> int:
+async def _load_preferences(redis_pool: ConnectionPool, installation_id: int) -> dict[str, Any]:
     client = redis.Redis(connection_pool=redis_pool)
     try:
         raw = await client.get(f"codesense:github:installation:{installation_id}:preferences")
-        if not raw:
-            return 0
-        min_sev = str(json.loads(raw).get("min_severity", "info")).lower()
-        return _SEVERITY_RANK.get(min_sev, 0)
+        return dict(json.loads(raw)) if raw else {}
     except (ValueError, TypeError):
-        return 0
+        return {}
     finally:
         await client.aclose()
+
+
+async def _load_min_severity(redis_pool: ConnectionPool, installation_id: int) -> int:
+    prefs = await _load_preferences(redis_pool, installation_id)
+    min_sev = str(prefs.get("min_severity", "info")).lower()
+    return _SEVERITY_RANK.get(min_sev, 0)
+
+
+async def _send_review_notification(
+    redis_pool: ConnectionPool,
+    job: ReviewJob,
+    event: str,
+    summary: str,
+    review_id: str | None = None,
+) -> None:
+    prefs = await _load_preferences(redis_pool, job["installation_id"])
+    pref_key = "notify_on_complete" if event == "completed" else "notify_on_failure"
+    if not prefs.get(pref_key, True):
+        return
+
+    payload = {
+        "event": event,
+        "installation_id": job["installation_id"],
+        "repo_owner": job["repo_owner"],
+        "repo_name": job["repo_name"],
+        "pr_number": job["pr_number"],
+        "review_id": review_id or job.get("review_id"),
+        "summary": summary,
+    }
+    client = redis.Redis(connection_pool=redis_pool)
+    try:
+        await client.publish(
+            f"notifications:{job['installation_id']}",
+            json.dumps(payload),
+        )
+    finally:
+        await client.aclose()
+
+    webhook_url = settings.notification_webhook_url
+    if webhook_url:
+        try:
+            async with httpx.AsyncClient(timeout=10) as http:
+                await http.post(webhook_url, json=payload)
+        except httpx.HTTPError:
+            logger.exception("Could not deliver review notification webhook")
 
 
 async def _perform_review(job: ReviewJob) -> None:
@@ -199,6 +243,13 @@ async def _perform_review(job: ReviewJob) -> None:
         await _post_review_comments(github_service, job, comments)
         await _complete_check_run(github_service, job, len(comments))
         await _publish_review_complete(redis_pool, job, len(comments), review_id=review_id)
+        await _send_review_notification(
+            redis_pool,
+            job,
+            "completed",
+            f"CodeSense found {len(comments)} review finding(s).",
+            review_id=review_id,
+        )
     finally:
         await close_redis()
 
@@ -355,6 +406,17 @@ def _mark_failed(job: ReviewJob, summary: str) -> None:
         asyncio.run(_mark_check_run_failed(job, summary))
     except Exception:
         logger.exception("Could not mark the GitHub check run as failed")
+    try:
+        asyncio.run(_notify_failure(job, summary))
+    except Exception:
+        logger.exception("Could not deliver failure notification")
+
+
+async def _notify_failure(job: ReviewJob, summary: str) -> None:
+    try:
+        await _send_review_notification(get_redis_pool(), job, "failed", summary)
+    finally:
+        await close_redis()
 
 
 async def _mark_check_run_failed(job: ReviewJob, summary: str) -> None:

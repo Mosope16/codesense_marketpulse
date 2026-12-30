@@ -750,8 +750,67 @@ async def handle_pull_request_event(payload: WebhookPayload) -> None:
 
 
 async def handle_check_run_event(payload: WebhookPayload) -> None:
-    """Handle check_run events (rerequested, requested_action)."""
-    # TODO: Handle check run rerequests
+    """Handle check_run events (rerequested)."""
+    if (
+        payload.action != "rerequested"
+        or not payload.check_run
+        or not payload.repository
+        or not payload.installation
+    ):
+        return
+
+    head_sha = payload.check_run.get("head_sha")
+    pull_requests = payload.check_run.get("pull_requests") or []
+    pr_number = (
+        pull_requests[0].get("number")
+        if pull_requests and isinstance(pull_requests[0], dict)
+        else None
+    )
+    if not isinstance(head_sha, str) or not isinstance(pr_number, int):
+        return
+
+    installation_id = payload.installation.id
+    repo = payload.repository
+    redis = get_redis()
+    enabled_raw = await redis.get(_repository_settings_key(installation_id))
+    if enabled_raw is not None and repo.id not in {
+        int(repository_id) for repository_id in json.loads(enabled_raw)
+    }:
+        return
+
+    check_run = await github_service.create_check_run(
+        installation_id=installation_id,
+        repo_owner=repo.owner.get("login", ""),
+        repo_name=repo.name,
+        check_run=CheckRun(
+            name="CodeSense AI Review",
+            head_sha=head_sha,
+            status="in_progress",
+            output=CheckRunOutput(
+                title="AI Code Review",
+                summary="Re-running code review...",
+                text="CodeSense is re-reviewing your changes.",
+            ),
+        ),
+    )
+    check_run_id = check_run.get("id")
+    if not isinstance(check_run_id, int):
+        raise HTTPException(status_code=502, detail="GitHub returned an invalid review check run")
+
+    celery_app.send_task(
+        "worker_review.tasks.review_pull_request",
+        args=[
+            {
+                "installation_id": installation_id,
+                "pr_number": pr_number,
+                "repo_owner": repo.owner.get("login", ""),
+                "repo_name": repo.name,
+                "check_run_id": check_run_id,
+                "head_sha": head_sha,
+            }
+        ],
+        kwargs={},
+    )
 
 
 async def handle_installation_event(payload: WebhookPayload) -> None:
