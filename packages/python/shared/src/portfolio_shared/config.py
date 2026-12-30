@@ -129,20 +129,34 @@ class Settings(BaseSettings):
             raise ValueError(f"log_level must be one of {valid_levels}")
         return v.upper()
 
+    # Feature flags
+    require_github_secrets: bool = Field(default=False, alias="REQUIRE_GITHUB_SECRETS")
+
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         if self.environment == "production":
             if self.debug:
                 raise ValueError("DEBUG must be false in production")
-            checks = {
+            checks: dict[str, tuple[str | None, tuple[str | None, ...]]] = {
                 "SECRET_KEY": (self.jwt_secret_key, ("", "dev-secret-change-in-production")),
-                "GITHUB_WEBHOOK_SECRET": (self.github_webhook_secret, (None, "", "test_secret")),
-                "GITHUB_CLIENT_SECRET": (
-                    self.github_client_secret,
-                    (None, "", "test-client-secret"),
-                ),
-                "GITHUB_PRIVATE_KEY": (self.github_private_key, (None, "", "test-private-key")),
             }
+            if self.require_github_secrets:
+                checks.update(
+                    {
+                        "GITHUB_WEBHOOK_SECRET": (
+                            self.github_webhook_secret,
+                            (None, "", "test_secret"),
+                        ),
+                        "GITHUB_CLIENT_SECRET": (
+                            self.github_client_secret,
+                            (None, "", "test-client-secret"),
+                        ),
+                        "GITHUB_PRIVATE_KEY": (
+                            self.github_private_key,
+                            (None, "", "test-private-key"),
+                        ),
+                    }
+                )
             invalid = [name for name, (val, defaults) in checks.items() if val in defaults]
             if invalid:
                 raise ValueError(

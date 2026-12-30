@@ -72,6 +72,7 @@ class TestSettings:
             {
                 "ENVIRONMENT": "production",
                 "DEBUG": "false",
+                "REQUIRE_GITHUB_SECRETS": "true",
                 "SECRET_KEY": "super-secret-key",
             },
             clear=True,

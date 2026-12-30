@@ -11,6 +11,8 @@ services:
         value: production
       - key: DEBUG
         value: "false"
+      - key: REQUIRE_GITHUB_SECRETS
+        value: "true"
       - key: CODESENSE_FRONTEND_URL
         value: https://mycodesense.vercel.app
       - key: CORS_ORIGINS
