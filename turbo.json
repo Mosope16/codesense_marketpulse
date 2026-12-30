@@ -3,6 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["API_PROXY_TARGET", "NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_WEBSOCKET_URL"],
       "outputs": ["dist/**", "build/**", ".next/**", "!.next/cache/**"]
     },
     "lint": { "outputs": [] },
