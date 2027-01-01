@@ -79,7 +79,8 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    token_data = verify_token(token)
-    if token_data is None:
-        raise credentials_exception
+    try:
+        token_data = verify_token(token)
+    except JWTError as exc:
+        raise credentials_exception from exc
     return token_data

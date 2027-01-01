@@ -681,23 +681,16 @@ async def github_webhook(
     return {"status": "ok"}
 
 
-async def handle_pull_request_event(payload: WebhookPayload) -> None:
-    """Handle pull request events (opened, synchronize, reopened)."""
-    if not payload.pull_request or not payload.repository:
-        return
-
-    action = payload.action
-    if action not in ("opened", "synchronize", "reopened"):
-        return
-
-    pr = payload.pull_request
-    repo = payload.repository
-    installation = payload.installation
-
-    if not installation or not repo:
-        return
-
-    installation_id = installation.id
+async def _dispatch_review_check_run(
+    *,
+    installation_id: int,
+    repo: Repository,
+    pr_number: int,
+    head_sha: str,
+    summary: str,
+    text: str,
+    started_at: datetime | None = None,
+) -> None:
     redis = get_redis()
     enabled_raw = await redis.get(_repository_settings_key(installation_id))
     if enabled_raw is not None and repo.id not in {
@@ -705,47 +698,66 @@ async def handle_pull_request_event(payload: WebhookPayload) -> None:
     }:
         return
 
-    if pr.draft:
-        prefs_raw = await redis.get(f"codesense:github:installation:{installation_id}:preferences")
-        auto_review_drafts = bool(json.loads(prefs_raw).get("auto_review_drafts", False)) if prefs_raw else False
-        if not auto_review_drafts:
-            return
-
-    # Create a check run for the review
+    repo_owner = repo.owner.get("login", "")
     check_run = await github_service.create_check_run(
         installation_id=installation_id,
-        repo_owner=repo.owner.get("login", ""),
+        repo_owner=repo_owner,
         repo_name=repo.name,
         check_run=CheckRun(
             name="CodeSense AI Review",
-            head_sha=pr.head["sha"],
+            head_sha=head_sha,
             status="in_progress",
-            started_at=pr.updated_at,
-            output=CheckRunOutput(
-                title="AI Code Review",
-                summary="Analyzing code changes...",
-                text="CodeSense is reviewing your changes.",
-            ),
+            started_at=started_at,
+            output=CheckRunOutput(title="AI Code Review", summary=summary, text=text),
         ),
     )
     check_run_id = check_run.get("id")
     if not isinstance(check_run_id, int):
         raise HTTPException(status_code=502, detail="GitHub returned an invalid review check run")
 
-    # Trigger AI review asynchronously (Celery task)
     celery_app.send_task(
         "worker_review.tasks.review_pull_request",
         args=[
             {
                 "installation_id": installation_id,
-                "pr_number": pr.number,
-                "repo_owner": repo.owner.get("login", ""),
+                "pr_number": pr_number,
+                "repo_owner": repo_owner,
                 "repo_name": repo.name,
                 "check_run_id": check_run_id,
-                "head_sha": pr.head["sha"],
+                "head_sha": head_sha,
             }
         ],
         kwargs={},
+    )
+
+
+async def handle_pull_request_event(payload: WebhookPayload) -> None:
+    """Handle pull request events (opened, synchronize, reopened)."""
+    if not payload.pull_request or not payload.repository or not payload.installation:
+        return
+    if payload.action not in ("opened", "synchronize", "reopened"):
+        return
+
+    pr = payload.pull_request
+    installation_id = payload.installation.id
+    if pr.draft:
+        prefs_raw = await get_redis().get(
+            f"codesense:github:installation:{installation_id}:preferences"
+        )
+        auto_review_drafts = (
+            bool(json.loads(prefs_raw).get("auto_review_drafts", False)) if prefs_raw else False
+        )
+        if not auto_review_drafts:
+            return
+
+    await _dispatch_review_check_run(
+        installation_id=installation_id,
+        repo=payload.repository,
+        pr_number=pr.number,
+        head_sha=pr.head["sha"],
+        summary="Analyzing code changes...",
+        text="CodeSense is reviewing your changes.",
+        started_at=pr.updated_at,
     )
 
 
@@ -769,47 +781,13 @@ async def handle_check_run_event(payload: WebhookPayload) -> None:
     if not isinstance(head_sha, str) or not isinstance(pr_number, int):
         return
 
-    installation_id = payload.installation.id
-    repo = payload.repository
-    redis = get_redis()
-    enabled_raw = await redis.get(_repository_settings_key(installation_id))
-    if enabled_raw is not None and repo.id not in {
-        int(repository_id) for repository_id in json.loads(enabled_raw)
-    }:
-        return
-
-    check_run = await github_service.create_check_run(
-        installation_id=installation_id,
-        repo_owner=repo.owner.get("login", ""),
-        repo_name=repo.name,
-        check_run=CheckRun(
-            name="CodeSense AI Review",
-            head_sha=head_sha,
-            status="in_progress",
-            output=CheckRunOutput(
-                title="AI Code Review",
-                summary="Re-running code review...",
-                text="CodeSense is re-reviewing your changes.",
-            ),
-        ),
-    )
-    check_run_id = check_run.get("id")
-    if not isinstance(check_run_id, int):
-        raise HTTPException(status_code=502, detail="GitHub returned an invalid review check run")
-
-    celery_app.send_task(
-        "worker_review.tasks.review_pull_request",
-        args=[
-            {
-                "installation_id": installation_id,
-                "pr_number": pr_number,
-                "repo_owner": repo.owner.get("login", ""),
-                "repo_name": repo.name,
-                "check_run_id": check_run_id,
-                "head_sha": head_sha,
-            }
-        ],
-        kwargs={},
+    await _dispatch_review_check_run(
+        installation_id=payload.installation.id,
+        repo=payload.repository,
+        pr_number=pr_number,
+        head_sha=head_sha,
+        summary="Re-running code review...",
+        text="CodeSense is re-reviewing your changes.",
     )
 
 

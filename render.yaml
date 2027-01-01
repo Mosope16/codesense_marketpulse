@@ -72,7 +72,7 @@ services:
       - key: DEBUG
         value: "false"
       - key: CORS_ORIGINS
-        value: https://marketpulse-blond-eight.vercel.app
+        value: https://myymarketpulse.vercel.app,https://marketpulse-blond-eight.vercel.app
       - key: DATABASE_URL
         sync: false
       - key: TIMESCALEDB_URL

@@ -7,6 +7,7 @@ from statistics import mean, pstdev
 import asyncpg
 from portfolio_shared.celery_app import create_celery_app
 from portfolio_shared.config import settings
+from portfolio_shared.database import normalize_asyncpg_url
 from portfolio_shared.redis import get_redis
 
 from worker_insights.detectors import detect_price_anomaly, detect_volume_anomaly
@@ -73,7 +74,7 @@ async def _detect_anomalies_for_symbols(symbols: list[str]) -> list[dict]:
     if not settings.timescaledb_url or not symbols:
         return []
 
-    dsn = str(settings.timescaledb_url).replace("postgresql+asyncpg://", "postgresql://", 1)
+    dsn = normalize_asyncpg_url(str(settings.timescaledb_url))
     connection = await asyncpg.connect(dsn)
     results: list[dict] = []
     try:

@@ -11,13 +11,11 @@ router = APIRouter(prefix="/insights", tags=["insights"])
 
 @router.get("")
 async def list_insights(
-    unread: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    del unread
     statement = (
         select(AIInsight)
         .where(AIInsight.user_id == user.sub)

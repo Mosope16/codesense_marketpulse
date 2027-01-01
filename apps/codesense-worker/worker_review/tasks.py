@@ -17,7 +17,7 @@ from portfolio_shared.config import settings
 from portfolio_shared.database import async_session_factory
 from portfolio_shared.redis import close_redis, get_redis_pool
 from redis.asyncio import ConnectionPool
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from worker_review.cache import compute_diff_hash, get_cached_review, set_cached_review
 from worker_review.llm import (
@@ -134,6 +134,12 @@ async def _persist_review_results(
             review.status = ReviewStatus.COMPLETED
             review.completed_at = now
             review.updated_at = now
+            await db.execute(
+                delete(DbReviewComment).where(
+                    DbReviewComment.review_id == review.id,
+                    DbReviewComment.comment_type == CommentType.AI_SUGGESTION,
+                )
+            )
 
         for comment in comments:
             db.add(

@@ -28,24 +28,11 @@ async def run_scenario(
 ):
     task_params = payload.model_dump()
     task_params["user_id"] = user.sub
-    shock = float(task_params.get("shocks", {}).get("equity", -0.10))
-    base = sum(
-        float(position.get("qty", 0)) * float(position.get("avg_cost", 0))
-        for position in task_params.get("portfolio", [])
-    )
-    median_pnl = base * shock
 
     run = ScenarioRun(
         user_id=user.sub,
         params=task_params,
-        results={
-            "status": "completed",
-            "percentiles": {
-                "p5": median_pnl * 1.25,
-                "p50": median_pnl,
-                "p95": median_pnl * 0.75,
-            },
-        },
+        results={"status": "queued"},
     )
     db.add(run)
     await db.commit()
@@ -56,10 +43,15 @@ async def run_scenario(
             "worker_scenarios.tasks.run_scenario",
             args=[run.id, task_params],
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        run.results = {"status": "failed", "error": "Could not enqueue scenario"}
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Scenario worker queue is unavailable",
+        ) from exc
 
-    return {"run_id": run.id, "status": "completed"}
+    return {"run_id": run.id, "status": "queued"}
 
 
 @router.get("/{run_id}")

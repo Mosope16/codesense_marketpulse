@@ -11,6 +11,7 @@ from app.market.providers import (
 )
 from portfolio_shared.config import settings
 from portfolio_shared.celery_app import create_celery_app
+from portfolio_shared.database import normalize_asyncpg_url
 from portfolio_shared.redis import close_redis, get_redis
 
 logger = logging.getLogger(__name__)
@@ -60,6 +61,7 @@ async def publish_ticks(ticks: list[PriceTick]) -> None:
     try:
         for tick in ticks:
             payload = {
+                "type": "quote",
                 "symbol": tick.symbol,
                 "timestamp": tick.timestamp.isoformat(),
                 "bid": str(tick.bid),
@@ -78,7 +80,7 @@ async def batch_insert_ticks(ticks: list[PriceTick]) -> None:
     if not settings.timescaledb_url:
         return
 
-    dsn = str(settings.timescaledb_url).replace("postgresql+asyncpg://", "postgresql://", 1)
+    dsn = normalize_asyncpg_url(str(settings.timescaledb_url))
     connection = await asyncpg.connect(dsn)
     try:
         await connection.execute(

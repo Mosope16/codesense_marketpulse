@@ -1,4 +1,5 @@
 import asyncio
+import os
 import jwt
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlparse
@@ -135,7 +136,8 @@ class WebSocketServer:
 
 
 async def main() -> None:
-    server = WebSocketServer()
+    port = int(os.environ.get("PORT", "8002"))
+    server = WebSocketServer(port=port)
     await server.start()
     print(f"MarketPulse WebSocket server running on ws://0.0.0.0:{server.port}")
     try:

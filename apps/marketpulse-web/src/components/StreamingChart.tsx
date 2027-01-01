@@ -121,15 +121,15 @@ export function StreamingChart({ data, symbol }: { data: Candle[]; symbol: strin
           <ComposedChart data={chartData} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
             <defs>
               <linearGradient id="mp-close-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity={0.14} />
-                <stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
+                <stop offset="0%" stopColor="var(--mp-chart-line)" stopOpacity={0.14} />
+                <stop offset="100%" stopColor="var(--mp-chart-line)" stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="2 5" vertical={false} />
+            <CartesianGrid stroke="var(--mp-chart-grid)" strokeDasharray="2 5" vertical={false} />
             <XAxis
               dataKey="label"
-              stroke="rgba(255,255,255,0.2)"
-              tick={{ fill: '#9a9a9a', fontSize: 10 }}
+              stroke="var(--mp-border-strong)"
+              tick={{ fill: 'var(--mp-muted)', fontSize: 10 }}
               tickLine={false}
               axisLine={false}
               minTickGap={32}
@@ -137,38 +137,43 @@ export function StreamingChart({ data, symbol }: { data: Candle[]; symbol: strin
             <YAxis
               domain={['dataMin - 1', 'dataMax + 1']}
               orientation="right"
-              stroke="rgba(255,255,255,0.2)"
-              tick={{ fill: '#9a9a9a', fontSize: 10 }}
+              stroke="var(--mp-border-strong)"
+              tick={{ fill: 'var(--mp-muted)', fontSize: 10 }}
               tickLine={false}
               axisLine={false}
               width={56}
             />
             <Tooltip
               contentStyle={{
-                background: '#0a0a0a',
-                border: '1px solid rgba(255,255,255,0.16)',
+                background: 'var(--mp-surface)',
+                border: '1px solid var(--mp-border-strong)',
                 borderRadius: 10,
                 fontSize: 11,
-                color: '#ffffff',
+                color: 'var(--mp-text)',
               }}
-              labelStyle={{ color: '#9a9a9a' }}
+              labelStyle={{ color: 'var(--mp-muted)' }}
             />
             <Area
               type="monotone"
               dataKey="close"
               name="Close"
-              stroke="#ffffff"
+              stroke="var(--mp-chart-line)"
               strokeWidth={1.75}
               fill="url(#mp-close-fill)"
               dot={false}
-              activeDot={{ r: 3.5, fill: '#ffffff', stroke: '#000000', strokeWidth: 2 }}
+              activeDot={{
+                r: 3.5,
+                fill: 'var(--mp-chart-line)',
+                stroke: 'var(--mp-bg)',
+                strokeWidth: 2,
+              }}
             />
             {showSma && (
               <Line
                 type="monotone"
                 dataKey="sma"
                 name="SMA 5"
-                stroke="#9a9a9a"
+                stroke="var(--mp-muted)"
                 strokeWidth={1.2}
                 strokeDasharray="3 3"
                 dot={false}

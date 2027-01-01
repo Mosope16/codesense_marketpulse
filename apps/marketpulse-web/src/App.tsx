@@ -121,25 +121,42 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const symbols = mockQuotes.map((q) => q.symbol);
-    void Promise.allSettled([fetchPortfolio(), fetchQuotes(symbols), fetchInsights()]).then(
-      ([portfolioRes, quotesRes, insightsRes]) => {
-        if (!active) return;
-        let loadedAny = false;
-        if (portfolioRes.status === 'fulfilled' && portfolioRes.value.length > 0) {
-          setPositions(portfolioRes.value);
-          loadedAny = true;
-        }
-        if (quotesRes.status === 'fulfilled' && quotesRes.value.length > 0) {
-          setApiQuotes(quotesRes.value);
-          loadedAny = true;
-        }
-        if (insightsRes.status === 'fulfilled' && insightsRes.value.length > 0) {
-          setApiInsights(insightsRes.value);
-          loadedAny = true;
-        }
-        setUsingLiveApi(loadedAny);
+    const hasToken = Boolean(localStorage.getItem('marketpulse_access_token'));
+
+    const requests: Array<Promise<unknown>> = [fetchQuotes(symbols)];
+    if (hasToken) {
+      requests.push(fetchPortfolio(), fetchInsights());
+    }
+
+    void Promise.allSettled(requests).then(([quotesRes, portfolioRes, insightsRes]) => {
+      if (!active) return;
+      let loadedAny = false;
+      if (
+        quotesRes.status === 'fulfilled' &&
+        Array.isArray(quotesRes.value) &&
+        quotesRes.value.length > 0
+      ) {
+        setApiQuotes(quotesRes.value as Quote[]);
+        loadedAny = true;
       }
-    );
+      if (
+        portfolioRes?.status === 'fulfilled' &&
+        Array.isArray(portfolioRes.value) &&
+        portfolioRes.value.length > 0
+      ) {
+        setPositions(portfolioRes.value as Position[]);
+        loadedAny = true;
+      }
+      if (
+        insightsRes?.status === 'fulfilled' &&
+        Array.isArray(insightsRes.value) &&
+        insightsRes.value.length > 0
+      ) {
+        setApiInsights(insightsRes.value as Insight[]);
+        loadedAny = true;
+      }
+      setUsingLiveApi(loadedAny);
+    });
     return () => {
       active = false;
     };

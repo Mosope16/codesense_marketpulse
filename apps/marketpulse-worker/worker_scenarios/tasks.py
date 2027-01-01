@@ -6,6 +6,7 @@ import asyncpg
 
 from portfolio_shared.celery_app import create_celery_app
 from portfolio_shared.config import settings
+from portfolio_shared.database import normalize_asyncpg_url
 from portfolio_shared.redis import get_redis
 
 from worker_scenarios.engine import (
@@ -19,7 +20,7 @@ celery_app = create_celery_app("marketpulse-scenarios")
 
 
 async def _store_scenario_result(run_id: str, results: dict) -> None:
-    dsn = str(settings.database_url).replace("postgresql+asyncpg://", "postgresql://", 1)
+    dsn = normalize_asyncpg_url(str(settings.database_url))
     connection = await asyncpg.connect(dsn)
     try:
         await connection.execute(

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 from portfolio_shared.auth import get_current_user
 from portfolio_shared.database import get_db
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.portfolio import PortfolioPosition
@@ -48,16 +48,30 @@ async def get_portfolio(
     unrealized_pnl = Decimal("0")
     response_positions = []
 
-    for position in positions:
-        latest = (
+    symbols = list({position.symbol for position in positions})
+    latest_prices: dict[str, Decimal] = {}
+    if symbols:
+        latest_ts = (
+            select(PriceTick.symbol, func.max(PriceTick.ts).label("max_ts"))
+            .where(PriceTick.symbol.in_(symbols))
+            .group_by(PriceTick.symbol)
+            .subquery()
+        )
+        rows = (
             await db.execute(
-                select(PriceTick.last)
-                .where(PriceTick.symbol == position.symbol)
-                .order_by(PriceTick.ts.desc())
-                .limit(1)
+                select(PriceTick.symbol, PriceTick.last).join(
+                    latest_ts,
+                    and_(
+                        PriceTick.symbol == latest_ts.c.symbol,
+                        PriceTick.ts == latest_ts.c.max_ts,
+                    ),
+                )
             )
-        ).scalar_one_or_none()
-        price = Decimal(str(latest)) if latest is not None else position.avg_cost
+        ).all()
+        latest_prices = {sym: Decimal(str(last)) for sym, last in rows}
+
+    for position in positions:
+        price = latest_prices.get(position.symbol, position.avg_cost)
         value = position.qty * price
         pnl = position.qty * (price - position.avg_cost)
         market_value += value

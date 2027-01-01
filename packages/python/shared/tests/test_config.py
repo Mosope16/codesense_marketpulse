@@ -16,7 +16,7 @@ class TestSettings:
     def test_default_values(self):
         """Test default configuration values."""
         with patch.dict(os.environ, {}, clear=True):
-            settings = Settings()
+            settings = Settings(_env_file=None)
             assert settings.app_name == "Portfolio Platform"
             assert settings.environment == "development"
             assert settings.debug is True

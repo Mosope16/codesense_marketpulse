@@ -19,6 +19,8 @@ html, body {
   --mp-subtle: rgba(255, 255, 255, 0.48);
   --mp-gain: #34d399;
   --mp-loss: #fb7185;
+  --mp-chart-line: #ffffff;
+  --mp-chart-grid: rgba(255, 255, 255, 0.06);
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   background: var(--mp-bg);
 }
@@ -299,53 +301,137 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   animation-delay: var(--d, 0.12s);
 }
 
-/* Light theme overrides */
+/* Light theme overrides (keeps #top hero intentionally dark) */
 html.light-terminal, html.light-terminal body {
   background: #f5f5f4 !important;
   color: #111111;
 }
 html.light-terminal {
+  color-scheme: light;
   --mp-bg: #f5f5f4;
   --mp-surface: #ffffff;
+  --mp-surface-elevated: #fafaf9;
   --mp-border: rgba(0, 0, 0, 0.1);
+  --mp-border-strong: rgba(0, 0, 0, 0.2);
   --mp-text: #111111;
   --mp-muted: #57534e;
-  --mp-subtle: rgba(0, 0, 0, 0.5);
+  --mp-subtle: rgba(0, 0, 0, 0.55);
+  --mp-gain: #047857;
+  --mp-loss: #be123c;
+  --mp-chart-line: #111111;
+  --mp-chart-grid: rgba(0, 0, 0, 0.08);
+}
+html.light-terminal header {
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
 }
 html.light-terminal .market-card {
   background: #ffffff;
   border-color: rgba(0, 0, 0, 0.1);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
+html.light-terminal .market-card:hover { border-color: rgba(0, 0, 0, 0.2); }
 html.light-terminal .market-ticker {
-  background: rgba(245, 245, 244, 0.9);
+  background: rgba(245, 245, 244, 0.94);
   border-color: rgba(0, 0, 0, 0.1);
 }
 html.light-terminal .market-input,
 html.light-terminal .market-select {
   background: #fafaf9;
   color: #111111;
-  border-color: rgba(0, 0, 0, 0.15);
+  border-color: rgba(0, 0, 0, 0.16);
 }
 html.light-terminal .mp-nav-pill {
   background: rgba(0, 0, 0, 0.04);
   color: #44403c;
   border-color: rgba(0, 0, 0, 0.12);
 }
+html.light-terminal .mp-nav-pill:hover {
+  color: #111111;
+  border-color: rgba(0, 0, 0, 0.28);
+}
 html.light-terminal .mp-nav-pill-active {
   background: #111111;
   color: #ffffff;
   border-color: #111111;
 }
-html.light-terminal .mp-btn-ghost,
-html.light-terminal .secondary-button {
+html.light-terminal header .mp-btn-solid,
+html.light-terminal main .mp-btn-solid,
+html.light-terminal main .primary-button {
+  background: #111111;
+  color: #ffffff;
+  border-color: #111111;
+  box-shadow: none;
+}
+html.light-terminal header .mp-btn-solid:hover,
+html.light-terminal main .mp-btn-solid:hover,
+html.light-terminal main .primary-button:hover {
+  background: #27272a;
+  box-shadow: none;
+}
+html.light-terminal main .mp-btn-ghost,
+html.light-terminal main .secondary-button {
   background: #ffffff;
   color: #111111;
-  border-color: rgba(0, 0, 0, 0.16);
+  border-color: rgba(0, 0, 0, 0.18);
+  box-shadow: none;
 }
 html.light-terminal .icon-button { color: #57534e; }
 html.light-terminal .icon-button:hover { color: #111111; background: rgba(0, 0, 0, 0.06); }
+html.light-terminal .timeframe-button { color: #57534e; }
+html.light-terminal .timeframe-button:hover { color: #111111; background: rgba(0, 0, 0, 0.06); }
+html.light-terminal .timeframe-button-active {
+  color: #111111;
+  background: rgba(0, 0, 0, 0.08);
+  border-color: rgba(0, 0, 0, 0.16);
+}
+html.light-terminal .tab-button { color: #57534e; }
+html.light-terminal .tab-button:hover { color: #111111; }
+html.light-terminal .tab-button-active {
+  color: #111111;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+html.light-terminal .field-label { color: #57534e; }
 html.light-terminal .mp-grain { display: none; }
+
+/* Remap hardcoded dark utility colors outside #top hero */
+html.light-terminal header .text-white,
+html.light-terminal .market-ticker .text-white,
+html.light-terminal main .text-white { color: #111111 !important; }
+html.light-terminal main .text-white\/80,
+html.light-terminal main .text-white\/75,
+html.light-terminal main .text-white\/70,
+html.light-terminal .market-ticker .text-white\/75 { color: #292524 !important; }
+html.light-terminal main .text-white\/45,
+html.light-terminal main .text-white\/40,
+html.light-terminal main .text-white\/35,
+html.light-terminal .market-ticker .text-white\/40 { color: #78716c !important; }
+html.light-terminal header .text-\[\#9a9a9a\],
+html.light-terminal main .text-\[\#9a9a9a\] { color: #57534e !important; }
+html.light-terminal header .text-emerald-300,
+html.light-terminal main .text-emerald-300,
+html.light-terminal .market-ticker .text-emerald-300 { color: #047857 !important; }
+html.light-terminal main .text-rose-300,
+html.light-terminal .market-ticker .text-rose-300 { color: #be123c !important; }
+
+html.light-terminal main .bg-\[\#0a0a0a\],
+html.light-terminal main .bg-\[\#080808\],
+html.light-terminal main .bg-\[\#050505\],
+html.light-terminal main .bg-black\/60 { background-color: #f4f4f5 !important; }
+html.light-terminal header .bg-white\/\[0\.05\],
+html.light-terminal header .bg-white\/\[0\.04\],
+html.light-terminal .market-ticker .bg-white\/\[0\.03\],
+html.light-terminal main .bg-white\/\[0\.05\],
+html.light-terminal main .bg-white\/\[0\.04\],
+html.light-terminal main .bg-white\/\[0\.06\] { background-color: rgba(0, 0, 0, 0.04) !important; }
+html.light-terminal header .border-white\/15,
+html.light-terminal .market-ticker .border-white\/\[0\.08\],
+html.light-terminal main .border-white\/15,
+html.light-terminal main .border-white\/10,
+html.light-terminal main .border-white\/\[0\.08\],
+html.light-terminal main .border-white\/\[0\.05\] { border-color: rgba(0, 0, 0, 0.1) !important; }
+html.light-terminal main tbody tr:hover { background-color: rgba(0, 0, 0, 0.025) !important; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -155,13 +155,20 @@ export async function runScenarioApi(input: {
     method: 'POST',
     body: JSON.stringify(input),
   });
-  const detail = await fetchJson<{ results?: { percentiles?: ScenarioPercentiles } }>(
-    `/api/scenarios/${encodeURIComponent(created.run_id)}`
-  );
-  if (!detail.results?.percentiles) {
-    throw new Error('Scenario completed without percentile output');
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    const detail = await fetchJson<{
+      status?: string;
+      results?: { status?: string; error?: string; percentiles?: ScenarioPercentiles };
+    }>(`/api/scenarios/${encodeURIComponent(created.run_id)}`);
+    if (detail.status === 'failed' || detail.results?.status === 'failed') {
+      throw new Error(detail.results?.error ?? 'Scenario execution failed');
+    }
+    if (detail.results?.percentiles) {
+      return detail.results.percentiles;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 500));
   }
-  return detail.results.percentiles;
+  throw new Error('Scenario timed out before completing');
 }
 
 interface RawCandle {

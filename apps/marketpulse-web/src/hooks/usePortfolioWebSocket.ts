@@ -17,10 +17,14 @@ export function usePortfolioWebSocket() {
 
     const connect = () => {
       if (stopped) return;
+      const token = localStorage.getItem('marketpulse_access_token');
+      if (!token) {
+        setConnectionState('offline');
+        return;
+      }
       setConnectionState(retryRef.current > 1 ? 'reconnecting' : 'connecting');
-      const wsUrl = (import.meta.env.VITE_MARKETPULSE_WS_URL as string | undefined)
-        ?? 'ws://localhost:8002';
-      const token = localStorage.getItem('marketpulse_access_token') ?? 'test';
+      const wsUrl =
+        (import.meta.env.VITE_MARKETPULSE_WS_URL as string | undefined) ?? 'ws://localhost:8002';
       const socket = new WebSocket(`${wsUrl}/ws/portfolio?token=${encodeURIComponent(token)}`);
       socketRef.current = socket;
 
@@ -48,14 +52,17 @@ export function usePortfolioWebSocket() {
           } else if (message.type === 'portfolio_delta') {
             setPortfolioDelta(message);
           } else if (message.type === 'insight') {
-            setInsights((current) => [{
-              id: String(message.id ?? crypto.randomUUID()),
-              type: message.insight_type === 'news_synthesis' ? 'news' : 'narrative',
-              title: message.title,
-              summary: message.summary,
-              confidence: Number(message.confidence ?? 0),
-              evidence: message.evidence ?? [],
-            }, ...current]);
+            setInsights((current) => [
+              {
+                id: String(message.id ?? crypto.randomUUID()),
+                type: message.insight_type === 'news_synthesis' ? 'news' : 'narrative',
+                title: message.title,
+                summary: message.summary,
+                confidence: Number(message.confidence ?? 0),
+                evidence: message.evidence ?? [],
+              },
+              ...current,
+            ]);
           } else if (message.type === 'alert') {
             setAlerts((current) => [message, ...current]);
           }

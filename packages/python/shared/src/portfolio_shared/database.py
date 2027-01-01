@@ -20,6 +20,10 @@ def _normalize_database_url(url: str) -> str:
     return urlunparse(parsed._replace(scheme=scheme, query=urlencode(query)))
 
 
+def normalize_asyncpg_url(url: str) -> str:
+    return _normalize_database_url(url).replace("postgresql+asyncpg://", "postgresql://", 1)
+
+
 class Base(DeclarativeBase):
     pass
 
