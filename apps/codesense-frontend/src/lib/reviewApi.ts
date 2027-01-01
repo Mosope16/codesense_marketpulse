@@ -78,6 +78,14 @@ export type WorkspacePreferences = {
   notify_on_failure: boolean;
 };
 
+export type LLMProvider = 'gemini' | 'openai' | 'anthropic';
+
+export type LLMKeyStatus = {
+  configured: boolean;
+  provider: LLMProvider | null;
+  last4: string | null;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -320,4 +328,42 @@ export async function saveWorkspaceSettings(
     body: JSON.stringify(input),
   });
   return result as WorkspacePreferences;
+}
+
+export async function getLlmKeyStatus(): Promise<LLMKeyStatus> {
+  const result = await request('/settings/llm-key');
+  if (!isRecord(result) || typeof result.configured !== 'boolean') {
+    throw new Error('Review API returned invalid LLM key status.');
+  }
+  return {
+    configured: result.configured,
+    provider:
+      result.provider === 'gemini' ||
+      result.provider === 'openai' ||
+      result.provider === 'anthropic'
+        ? result.provider
+        : null,
+    last4: typeof result.last4 === 'string' ? result.last4 : null,
+  };
+}
+
+export async function saveLlmKey(input: {
+  provider: LLMProvider;
+  api_key: string;
+}): Promise<LLMKeyStatus> {
+  const result = await request('/settings/llm-key', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+  return result as LLMKeyStatus;
+}
+
+export async function deleteLlmKey(): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}${REVIEW_API_PATH}/settings/llm-key`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    throw new Error(`Could not remove API key (${response.status}).`);
+  }
 }

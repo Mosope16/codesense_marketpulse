@@ -9,8 +9,15 @@ import httpx
 import redis.asyncio as redis
 from app.github.models import CheckRun, CheckRunOutput
 from app.github.service import GitHubService, ReviewCommentParams
+from app.review.crypto import decrypt_secret
 from app.review.diff import FileDiff, parse_diff
-from app.review.models import CommentType, Review, ReviewStatus, RuleSet
+from app.review.models import (
+    CommentType,
+    InstallationLLMKey,
+    Review,
+    ReviewStatus,
+    RuleSet,
+)
 from app.review.models import ReviewComment as DbReviewComment
 from portfolio_shared.celery_app import create_celery_app
 from portfolio_shared.config import settings
@@ -226,9 +233,27 @@ async def _send_review_notification(
             logger.exception("Could not deliver review notification webhook")
 
 
+async def _load_llm_override_for_job(job: ReviewJob) -> tuple[str | None, str | None]:
+    async with async_session_factory() as db:
+        record = (
+            await db.execute(
+                select(InstallationLLMKey).where(
+                    InstallationLLMKey.installation_id == job["installation_id"]
+                )
+            )
+        ).scalar_one_or_none()
+        if not record:
+            return None, None
+        return record.provider, decrypt_secret(record.encrypted_key)
+
+
 async def _perform_review(job: ReviewJob) -> None:
     try:
-        model, _ = get_llm_model_and_api_key()
+        provider_override, api_key_override = await _load_llm_override_for_job(job)
+        model, _ = get_llm_model_and_api_key(
+            provider_override=provider_override,
+            api_key_override=api_key_override,
+        )
         github_service = GitHubService()
         redis_pool = get_redis_pool()
         ruleset = await _load_ruleset_for_job(job)
@@ -240,7 +265,12 @@ async def _perform_review(job: ReviewJob) -> None:
             pr_number=job["pr_number"],
         )
         all_comments = await _analyze_file_diffs(
-            parse_diff(diff_text), redis_pool, model, ruleset=ruleset
+            parse_diff(diff_text),
+            redis_pool,
+            model,
+            ruleset=ruleset,
+            provider_override=provider_override,
+            api_key_override=api_key_override,
         )
         comments = [
             c for c in all_comments if _SEVERITY_RANK.get(c.severity.lower(), 0) >= min_rank
@@ -265,6 +295,8 @@ async def _analyze_file_diffs(
     redis_pool: ConnectionPool,
     model: str,
     ruleset: dict[str, Any] | None = None,
+    provider_override: str | None = None,
+    api_key_override: str | None = None,
 ) -> list[ReviewComment]:
     resolved_ruleset = ruleset or {}
     version = _ruleset_version(resolved_ruleset)
@@ -278,6 +310,8 @@ async def _analyze_file_diffs(
                     model,
                     ruleset=resolved_ruleset,
                     ruleset_version=version,
+                    provider_override=provider_override,
+                    api_key_override=api_key_override,
                 )
             )
     return comments
@@ -289,6 +323,8 @@ async def _analyze_file_diff(
     model: str,
     ruleset: dict[str, Any] | None = None,
     ruleset_version: str = "v1",
+    provider_override: str | None = None,
+    api_key_override: str | None = None,
 ) -> list[ReviewComment]:
     diff_text = _file_diff_to_text(file_diff)
     diff_hash = compute_diff_hash(diff_text, ruleset_version=ruleset_version, model=model)
@@ -308,7 +344,13 @@ async def _analyze_file_diff(
     if cached is not None:
         return [comment for comment in cached if (comment.line, comment.side) in valid_locations]
 
-    comments = await analyze_diff(diff_text, file_diff.filename, ruleset or {})
+    comments = await analyze_diff(
+        diff_text,
+        file_diff.filename,
+        ruleset or {},
+        provider_override=provider_override,
+        api_key_override=api_key_override,
+    )
     valid_comments = [
         comment for comment in comments if (comment.line, comment.side) in valid_locations
     ]

@@ -10,13 +10,18 @@ from jose import jwt
 from portfolio_shared.config import settings
 from portfolio_shared.database import get_db
 from portfolio_shared.redis import get_redis
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.github.router import get_github_session
+from app.review.crypto import encrypt_secret
 from app.review.models import (
     CommentCreate,
     CommentResponse,
     CommentUpdate,
+    InstallationLLMKey,
+    LLMKeyStatus,
+    LLMKeyUpdate,
     ReviewCreate,
     ReviewResponse,
     RuleSetCreate,
@@ -247,6 +252,93 @@ async def update_workspace_settings(
         preferences.model_dump_json(),
     )
     return preferences
+
+
+@router.get(
+    "/settings/llm-key",
+    response_model=LLMKeyStatus,
+    summary="Get masked BYOK LLM key status for the current installation",
+)
+async def get_llm_key_status(
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+    session: dict[str, Any] = SessionDep,
+) -> LLMKeyStatus:
+    installation_id = _require_installation_id(session)
+    record = (
+        await db.execute(
+            select(InstallationLLMKey).where(
+                InstallationLLMKey.installation_id == installation_id
+            )
+        )
+    ).scalar_one_or_none()
+    if not record:
+        return LLMKeyStatus(configured=False)
+    return LLMKeyStatus(configured=True, provider=record.provider, last4=record.key_last4)
+
+
+@router.put(
+    "/settings/llm-key",
+    response_model=LLMKeyStatus,
+    summary="Save or rotate an encrypted BYOK LLM key for the current installation",
+)
+async def save_llm_key(
+    payload: LLMKeyUpdate,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+    session: dict[str, Any] = SessionDep,
+) -> LLMKeyStatus:
+    installation_id = _require_installation_id(session)
+    cleaned_key = payload.api_key.strip()
+    if len(cleaned_key) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="API key is too short",
+        )
+    encrypted = encrypt_secret(cleaned_key)
+    last4 = cleaned_key[-4:]
+    record = (
+        await db.execute(
+            select(InstallationLLMKey).where(
+                InstallationLLMKey.installation_id == installation_id
+            )
+        )
+    ).scalar_one_or_none()
+    if record:
+        record.provider = payload.provider
+        record.encrypted_key = encrypted
+        record.key_last4 = last4
+    else:
+        db.add(
+            InstallationLLMKey(
+                installation_id=installation_id,
+                provider=payload.provider,
+                encrypted_key=encrypted,
+                key_last4=last4,
+            )
+        )
+    await db.commit()
+    return LLMKeyStatus(configured=True, provider=payload.provider, last4=last4)
+
+
+@router.delete(
+    "/settings/llm-key",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove the BYOK LLM key for the current installation",
+)
+async def delete_llm_key(
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+    session: dict[str, Any] = SessionDep,
+) -> None:
+    installation_id = _require_installation_id(session)
+    record = (
+        await db.execute(
+            select(InstallationLLMKey).where(
+                InstallationLLMKey.installation_id == installation_id
+            )
+        )
+    ).scalar_one_or_none()
+    if record:
+        await db.delete(record)
+        await db.commit()
 
 
 @router.get(

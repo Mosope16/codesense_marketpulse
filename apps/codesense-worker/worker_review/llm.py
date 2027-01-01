@@ -28,8 +28,43 @@ class ReviewComment:
     confidence: float
 
 
-def get_llm_model_and_api_key() -> tuple[str, str]:
-    provider = settings.default_llm_provider.strip().lower()
+_DEFAULT_PROVIDER_MODELS = {
+    "gemini": "gemini-2.5-flash",
+    "openai": "gpt-4o-mini",
+    "anthropic": "claude-sonnet-5-5",
+}
+
+
+def get_llm_model_and_api_key(
+    provider_override: str | None = None,
+    api_key_override: str | None = None,
+) -> tuple[str, str]:
+    provider = (provider_override or settings.default_llm_provider).strip().lower()
+    if provider == "google":
+        provider = "gemini"
+
+    if provider_override and api_key_override:
+        if provider not in _DEFAULT_PROVIDER_MODELS:
+            raise LLMConfigurationError(
+                f"Unsupported LLM provider '{provider}'. Choose 'anthropic', 'openai', or 'gemini'."
+            )
+        model_name = settings.default_llm_model.strip()
+        configured_provider = settings.default_llm_provider.strip().lower()
+        if configured_provider == "google":
+            configured_provider = "gemini"
+        if "/" in model_name:
+            model_provider, parsed_model = model_name.split("/", maxsplit=1)
+            if model_provider.lower() == "google":
+                model_provider = "gemini"
+            model_name = (
+                parsed_model
+                if model_provider.lower() == provider
+                else _DEFAULT_PROVIDER_MODELS[provider]
+            )
+        elif configured_provider != provider:
+            model_name = _DEFAULT_PROVIDER_MODELS[provider]
+        return f"{provider}/{model_name}", api_key_override
+
     model = settings.default_llm_model.strip()
     if "/" in model:
         model_provider, model_name = model.split("/", maxsplit=1)
@@ -50,7 +85,7 @@ def get_llm_model_and_api_key() -> tuple[str, str]:
         "openai": settings.openai_api_key,
         "gemini": settings.gemini_api_key,
     }
-    api_key = provider_keys[provider] or settings.llm_api_key
+    api_key = api_key_override or provider_keys[provider] or settings.llm_api_key
     if not api_key:
         provider_key_names = {
             "anthropic": "ANTHROPIC_API_KEY",
@@ -71,9 +106,16 @@ def _temperature_for_model(model: str) -> float:
     return float(settings.llm_temperature)
 
 
-async def completion(prompt: str) -> str:
+async def completion(
+    prompt: str,
+    provider_override: str | None = None,
+    api_key_override: str | None = None,
+) -> str:
     """Call the configured provider through LiteLLM and return its text response."""
-    model, api_key = get_llm_model_and_api_key()
+    model, api_key = get_llm_model_and_api_key(
+        provider_override=provider_override,
+        api_key_override=api_key_override,
+    )
     response = await acompletion(
         model=model,
         api_key=api_key,
@@ -106,7 +148,13 @@ async def completion(prompt: str) -> str:
     return content
 
 
-async def analyze_diff(diff: str, filename: str, ruleset: dict[str, Any]) -> list[ReviewComment]:
+async def analyze_diff(
+    diff: str,
+    filename: str,
+    ruleset: dict[str, Any],
+    provider_override: str | None = None,
+    api_key_override: str | None = None,
+) -> list[ReviewComment]:
     """
     Analyze a diff using LLM and return structured review comments.
 
@@ -141,7 +189,11 @@ Examples:
 Return ONLY a valid JSON array of comments. Each object must include file, line, side,
 severity, message, suggestion, and confidence. Do not include markdown fences."""
 
-    response = await completion(user_prompt)
+    response = await completion(
+        user_prompt,
+        provider_override=provider_override,
+        api_key_override=api_key_override,
+    )
     try:
         comments_data = json.loads(response)
     except json.JSONDecodeError as error:

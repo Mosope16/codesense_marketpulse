@@ -148,6 +148,22 @@ class RuleSet(Base):
     )
 
 
+class InstallationLLMKey(Base):
+    """Encrypted per-installation LLM API key for BYOK reviews."""
+    __tablename__ = "installation_llm_keys"
+
+    installation_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    encrypted_key: Mapped[str] = mapped_column(Text, nullable=False)
+    key_last4: Mapped[str] = mapped_column(String(4), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+
 # Pydantic schemas for API
 
 class ReviewCreate(BaseModel):
@@ -242,6 +258,22 @@ class WorkspacePreferences(BaseModel):
     )
     notify_on_complete: bool = Field(default=True, description="Notify when a review finishes")
     notify_on_failure: bool = Field(default=True, description="Notify when a review fails")
+
+
+class LLMKeyUpdate(BaseModel):
+    """Save or rotate a per-installation LLM API key."""
+    provider: str = Field(
+        pattern="^(gemini|openai|anthropic)$",
+        description="LLM provider for the supplied API key",
+    )
+    api_key: str = Field(min_length=8, max_length=512, description="Plaintext API key to encrypt")
+
+
+class LLMKeyStatus(BaseModel):
+    """Masked status returned to the browser; never contains plaintext keys."""
+    configured: bool
+    provider: str | None = None
+    last4: str | None = None
 
 
 class RuleSetResponse(BaseModel):

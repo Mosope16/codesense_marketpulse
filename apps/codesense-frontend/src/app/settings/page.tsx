@@ -5,8 +5,13 @@ import Link from 'next/link';
 import { Bell, Bot, ChevronRight, Github, Save, SlidersHorizontal, UserRound } from 'lucide-react';
 import { useAccount } from '@/lib/accountContext';
 import {
+  deleteLlmKey,
+  getLlmKeyStatus,
   getWorkspaceSettings,
+  saveLlmKey,
   saveWorkspaceSettings,
+  type LLMKeyStatus,
+  type LLMProvider,
   type WorkspacePreferences,
 } from '@/lib/reviewApi';
 
@@ -23,6 +28,16 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+  const [keyStatus, setKeyStatus] = useState<LLMKeyStatus>({
+    configured: false,
+    provider: null,
+    last4: null,
+  });
+  const [keyProvider, setKeyProvider] = useState<LLMProvider>('gemini');
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [keySaving, setKeySaving] = useState(false);
+  const [keyFeedback, setKeyFeedback] = useState('');
+  const [keyError, setKeyError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -32,10 +47,49 @@ export default function SettingsPage() {
       },
       () => {}
     );
+    getLlmKeyStatus().then(
+      (status) => {
+        if (!active) return;
+        setKeyStatus(status);
+        if (status.provider) setKeyProvider(status.provider);
+      },
+      () => {}
+    );
     return () => {
       active = false;
     };
   }, []);
+
+  const handleSaveKey = async () => {
+    setKeySaving(true);
+    setKeyFeedback('');
+    setKeyError('');
+    try {
+      const saved = await saveLlmKey({ provider: keyProvider, api_key: apiKeyInput.trim() });
+      setKeyStatus(saved);
+      setApiKeyInput('');
+      setKeyFeedback('API key saved securely.');
+    } catch (err) {
+      setKeyError(err instanceof Error ? err.message : 'Could not save API key.');
+    } finally {
+      setKeySaving(false);
+    }
+  };
+
+  const handleDeleteKey = async () => {
+    setKeySaving(true);
+    setKeyFeedback('');
+    setKeyError('');
+    try {
+      await deleteLlmKey();
+      setKeyStatus({ configured: false, provider: null, last4: null });
+      setKeyFeedback('API key removed.');
+    } catch (err) {
+      setKeyError(err instanceof Error ? err.message : 'Could not remove API key.');
+    } finally {
+      setKeySaving(false);
+    }
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -158,6 +212,101 @@ export default function SettingsPage() {
                 <Link href="/install" className="text-xs font-medium text-white hover:opacity-80">
                   Connect GitHub →
                 </Link>
+              </div>
+            </section>
+
+            <section id="ai-provider-key" className="aw-surface p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/[0.05] text-white/85">
+                    <Bot className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-medium text-white">AI Provider Key (BYOK)</h2>
+                    <p className="mt-0.5 text-xs text-[#9a9a9a]">
+                      Optional: use your own LLM API key, encrypted at rest and scoped to this
+                      installation.
+                    </p>
+                  </div>
+                </div>
+                {keyStatus.configured && (
+                  <span className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                    {keyStatus.provider} · ••••{keyStatus.last4}
+                  </span>
+                )}
+              </div>
+              <div className="mt-4 space-y-3 rounded-xl border border-white/[0.08] bg-[#050505] p-4">
+                <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)]">
+                  <select
+                    aria-label="LLM provider"
+                    value={keyProvider}
+                    onChange={(event) => setKeyProvider(event.target.value as LLMProvider)}
+                    className="h-9 rounded-lg border border-white/[0.12] bg-[#0a0a0a] px-2.5 text-xs text-white"
+                  >
+                    <option value="gemini">Gemini</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="anthropic">Anthropic</option>
+                  </select>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    placeholder={
+                      keyStatus.configured
+                        ? `Enter new key to replace ••••${keyStatus.last4}`
+                        : 'Paste your API key'
+                    }
+                    value={apiKeyInput}
+                    onChange={(event) => setApiKeyInput(event.target.value)}
+                    className="h-9 rounded-lg border border-white/[0.12] bg-[#0a0a0a] px-3 text-xs text-white placeholder:text-white/35"
+                  />
+                </div>
+                <p className="text-[11px] text-white/45">
+                  Need a free key? Get one from{' '}
+                  <a
+                    href="https://aistudio.google.com/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-white/80 underline hover:text-white"
+                  >
+                    Google AI Studio
+                  </a>
+                  .
+                </p>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  {keyError && (
+                    <span className="text-rose-300" role="alert">
+                      {keyError}
+                    </span>
+                  )}
+                  {keyFeedback && (
+                    <span className="text-emerald-300" role="status">
+                      {keyFeedback}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {keyStatus.configured && (
+                    <button
+                      type="button"
+                      disabled={keySaving}
+                      onClick={() => void handleDeleteKey()}
+                      className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/80 hover:bg-white/[0.06] disabled:opacity-50"
+                    >
+                      Remove key
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={keySaving || apiKeyInput.trim().length < 8}
+                    onClick={() => void handleSaveKey()}
+                    className="aw-btn-solid h-9 px-3.5 text-xs disabled:opacity-50"
+                  >
+                    <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                    {keySaving ? 'Saving…' : 'Save key'}
+                  </button>
+                </div>
               </div>
             </section>
 
